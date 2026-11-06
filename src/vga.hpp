@@ -1,0 +1,65 @@
+#ifndef VGA_HPP
+#define VGA_HPP
+
+// Definisi tipe data freestanding tanpa library standar
+typedef unsigned char  uint8_t;
+typedef unsigned short uint16_t;
+typedef unsigned int   uint32_t;
+typedef unsigned int   size_t;
+
+enum VGAColor {
+    VGA_COLOR_BLACK = 0,
+    VGA_COLOR_BLUE = 1,
+    VGA_COLOR_GREEN = 2,
+    VGA_COLOR_CYAN = 3,
+    VGA_COLOR_RED = 4,
+    VGA_COLOR_MAGENTA = 5,
+    VGA_COLOR_BROWN = 6,
+    VGA_COLOR_LIGHT_GREY = 7,
+    VGA_COLOR_DARK_GREY = 8,
+    VGA_COLOR_LIGHT_BLUE = 9,
+    VGA_COLOR_LIGHT_GREEN = 10,
+    VGA_COLOR_LIGHT_CYAN = 11,
+    VGA_COLOR_LIGHT_RED = 12,
+    VGA_COLOR_LIGHT_MAGENTA = 13,
+    VGA_COLOR_LIGHT_BROWN = 14, // Kuning
+    VGA_COLOR_WHITE = 15,
+};
+
+// Fungsi helper I/O Port x86
+static inline void outb(uint16_t port, uint8_t val) {
+    asm volatile ("outb %0, %1" : : "a"(val), "Nd"(port));
+}
+
+static inline uint8_t inb(uint16_t port) {
+    uint8_t ret;
+    asm volatile ("inb %1, %0" : "=a"(ret) : "Nd"(port));
+    return ret;
+}
+
+class VGADriver {
+public:
+    static void init();
+    static void clear();
+    static void set_color(uint8_t fg, uint8_t bg);
+    static void putchar(char c);
+    static void print(const char* str);
+    static void println(const char* str);
+    static void print_colored(const char* str, uint8_t fg, uint8_t bg = VGA_COLOR_BLACK);
+    static void print_banner();
+
+private:
+    static const size_t WIDTH = 80;
+    static const size_t HEIGHT = 25;
+    static uint16_t* buffer;
+    static size_t row;
+    static size_t col;
+    static uint8_t color;
+
+    static void scroll();
+    static void update_cursor();
+    static uint8_t make_color(uint8_t fg, uint8_t bg);
+    static uint16_t make_vga_entry(char c, uint8_t color);
+};
+
+#endif
