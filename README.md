@@ -1,5 +1,5 @@
-# Nyawit-OS
-Sebagai salah satu syarat lulus mata kuliah Sistem Operasi melalaui Tugas besar membuat Mini OS
+# 📌 Nyawit-OS
+Sebagai salah satu syarat lulus mata kuliah Sistem Operasi melalui Tugas Besar membuat Mini OS.
 
 ---
 
@@ -35,39 +35,56 @@ Untuk menjaga kerapian repositori dan stabilitas kode di branch utama, seluruh a
 
 # 🗺️ Road Map Pengembangan Mini-OS (Panduan untuk Grup)
 
-Fase 1 sudah selesai, sekarang kita bisa membagi sisa pekerjaan secara paralel dengan aman menggunakan *kontrak data (struktur data bersama)* di awal agar tidak terjadi konflik saat *merge* kode.
-
-
-
-## 🌐 Fase 1: Pondasi & CLI Kernel
-* **Apa yang dibuat:** Bootstrapping sistem dan Command Line Interface (CLI) dasar.
-* **Hasil tes:** Program bisa *boot* (menyala) dan menampilkan *prompt* perintah (seperti `minios>`) di mana kita bisa mengetik perintah dasar.
-
-
-
-## 🚀 Fase 2: Sumber Daya Inti (Memori & Proses)
-> **Catatan:** *Komponen ini harus diselesaikan terlebih dahulu karena akan menjadi fondasi untuk semua fase berikutnya.*
-
-* **6. Alokator Memori Dinamis:** Mengatur alokasi dan dealokasi memori (mirip `malloc`/`free` di C) agar OS bisa menggunakan memori secara dinamis.
-* **2. Pengelolaan Proses & Thread:** Membuat struktur data dasar untuk proses dan *thread* (seperti *Process Control Board* / PCB), serta cara membuat/menghapusnya.
-* **Cara kerja paralel:** Selesaikan pembuatan *header file* (struktur data bersama) untuk *Process* dan *Memory* dulu, baru bagi tugas siapa yang membuat alokator memori dan siapa yang membuat manajemen proses.
-
-
-
-## ⚡ Fase 3: Kontrol, Konkurensi & Keamanan
-> **Catatan:** *Bergantung pada hasil Fase 2 (membutuhkan struktur proses/thread).*
-
-* **3. Penjadwalan CPU Preemptive:** Algoritma penjadwalan (seperti *Round Robin* atau *Priority*) yang bisa melakukan *context switching* secara otomatis berdasarkan interupsi *timer*.
-* **4. Sinkronisasi & 5. Deadlock:** Membuat mekanisme penguncian (Mutex, Semaphore) untuk mengatur akses bersama antar *thread* dan mendeteksi/mencegah *deadlock*.
-* **Hasil tes:** Bisa menjalankan beberapa tugas secara bersamaan, melihat penjadwal bergantian mengeksekusi tugas, dan sengaja memicu *deadlock* untuk menguji penanganannya.
-
-
-
-## 💾 Fase 4: Lapisan Penyimpanan & Proteksi
-> **Catatan:** *Bergantung pada hasil Fase 2 (membutuhkan alokasi memori) dan manajemen proses.*
-
-* **7. Virtual File System (VFS) Sederhana:** Abstraksi sistem file dasar untuk membuat folder/file, membaca, dan menulis data (bisa disimpan di memori atau *file* disk virtual).
-* **8. Proteksi & Hak Akses:** Mengatur hak akses (misalnya izin *read/write*) berdasarkan *user* atau tingkat privilese proses agar tidak sembarangan merusak memori/file lain.
-* **Hasil tes:** Bisa mengetik perintah CLI untuk membuat file, menulis teks ke file (`echo > file.txt`), membaca file (`cat`), dan mendapati pesan *Permission Denied* jika hak akses dilanggar.
+> Seluruh pengerjaan fitur dibagi ke dalam 4 Fase Utama. Selesaikan *header file* (struktur data bersama) terlebih dahulu di awal fase agar anggota kelompok dapat bekerja secara paralel tanpa menyebabkan bentrok kode (*merge conflict*).
 
 ---
+
+### 🌐 Fase 1: Pondasi & CLI Kernel
+* **Ketergantungan:** - (Fase Pertama / Fondasi Awal)
+* **Elemen Terkait:**
+  * **1. Bootstrapping & CLI Kernel:**
+    * *Syarat:* Bootloader memuat kernel ke RAM dan menjalankan antarmuka CLI internal yang menerima input dari keyboard atau terminal serial QEMU.
+* **Hasil Tes:** OS berhasil booting di QEMU dan mengeksekusi minimal 3 perintah CLI buatan kelompok (misalnya: `minios>`, `help`, `version`, `clear`).
+
+---
+
+### 🚀 Fase 2: Sumber Daya Inti (Memori & Proses)
+* **Ketergantungan:** ⚠️ **Membutuhkan Fase 1** (Membutuhkan Kernel CLI untuk pengujian perintah).
+* **Elemen Terkait:**
+  * **6. Alokator Memori Dinamis:**
+    * *Syarat:* Mengimplementasikan alokator memori sederhana (mirip `malloc`/`free`) yang mendukung alokasi dan pelepasan memori dinamis.
+  * **2. Pengelolaan Proses & Thread:**
+    * *Syarat:* Struktur data pengelolaan thread/proses (*Process Control Block* / PCB) dan mekanisme transisi status thread (*New*, *Ready*, *Running*, *Waiting*, *Terminated*).
+* **Cara Kerja Paralel:** Buat *header file* (`memory.h` dan `process.h`) bersama-sama terlebih dahulu. Anggota kelompok dapat membagi tugas: satu fokus menyelesaikan Alokator Memori, satu lagi fokus pada Manajemen Thread.
+* **Hasil Tes:** 
+  * Menampilkan perubahan kapasitas memori terpakai dan tersedia, membeberkan bukti memori lepas, serta menangani *Out of Memory* secara aman tanpa crash.
+  * Menjalankan minimal 2 kernel thread dengan tugas berbeda dan menampilkan perubahan statusnya di terminal log.
+
+---
+
+### ⚡ Fase 3: Kontrol, Konkurensi & Keamanan
+* **Ketergantungan:** ⚠️ **Membutuhkan Fase 2** (Sangat bergantung pada struktur data Thread/PCB dan Alokator Memori).
+* **Elemen Terkait:**
+  * **3. Penjadwalan CPU Preemptive:**
+    * *Syarat:* Algoritma penjadwalan (*Round Robin* atau *Priority Scheduling*) yang nyata melakukan *context switching* via interupsi timer, bukan simulasi `printf`.
+  * **4. Sinkronisasi:**
+    * *Syarat:* Implementasi pengunci bersama (*Mutex* atau *Semaphore*) untuk melindungi *shared resources*.
+  * **5. Deadlock:**
+    * *Syarat:* Implementasi simulasi *deadlock* (dua thread saling menunggu pengunci yang dipegang pihak lawan) serta solusi pencegahannya (seperti *lock ordering*).
+* **Hasil Tes:**
+  * **CPU Scheduler:** Beberapa thread bergantian mengeksekusi CPU secara preemptive.
+  * **Sinkronisasi:** Uji shared counter dengan 2 thread — buktikan terjadinya *race condition* tanpa sinkronisasi, dan konsistensi data saat pengunci diaktifkan.
+  * **Deadlock:** Demonstrasi 2 thread terblokir secara permanen akibat penguncian berlawanan, lalu tunjukkan penyelesaiannya.
+
+---
+
+### 💾 Fase 4: Lapisan Penyimpanan & Proteksi
+* **Ketergantungan:** ⚠️ **Membutuhkan Fase 2 & 3** (Membutuhkan alokasi memori, manajemen thread, dan mekanisme sinkronisasi/mutex).
+* **Elemen Terkait:**
+  * **7. Virtual File System (VFS) Sederhana:**
+    * *Syarat:* Abstraksi sistem berkas sederhana berbasis RAMDisk atau memori.
+  * **8. Proteksi & Hak Akses:**
+    * *Syarat:* Pemisahan *User Mode* & *Kernel Mode* (memblokir akses ilegal ke memori kernel) **atau** sistem kontrol hak akses berkas (*Permission Control* / RWX).
+* **Hasil Tes:**
+  * **VFS:** Eksekusi operasi CRUD (Create, Read, Update, Delete) pada berkas teks melalui perintah CLI (`touch`, `cat`, `echo`, `rm`).
+  * **Proteksi:** Buktikan akses yang diizinkan berhasil dan akses yang tidak diizinkan ditolak (muncul pesan error *Permission Denied* atau pembatalan akses memori kernel secara aman).
