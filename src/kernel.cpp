@@ -1,5 +1,6 @@
 #include "vga.hpp"
 #include "keyboard.hpp"
+#include "kernel.hpp"
 
 // Utilitas String Freestanding
 int k_strcmp(const char* s1, const char* s2) {
@@ -32,7 +33,10 @@ void cmd_help() {
     VGADriver::println("  help             - Menampilkan daftar perintah yang tersedia");
     VGADriver::println("  clear            - Membersihkan layar terminal VGA");
     VGADriver::println("  team / credits   - Menampilkan identitas anggota kelompok");
-    VGADriver::println("  about            - Menampilkan deskripsi arsitektur NYAWIT OS\n");
+    VGADriver::println("  about            - Menampilkan deskripsi arsitektur NYAWIT OS");
+    VGADriver::println("  meminfo          - Menampilkan status alokasi memori heap");
+    VGADriver::println("  ps               - Menampilkan daftar proses aktif/PCB");
+    VGADriver::println("  spawn <nama>     - Membuat proses baru secara dinamis\n");
 }
 
 void cmd_team() {
@@ -63,6 +67,18 @@ void execute_command(char* raw_input) {
         cmd_team();
     } else if (k_strcmp(cmd, "about") == 0) {
         cmd_about();
+    } else if (k_strcmp(cmd, "meminfo") == 0) {
+        cmd_meminfo();
+    } else if (k_strcmp(cmd, "ps") == 0) {
+        cmd_ps();
+    } else if (cmd[0] == 's' && cmd[1] == 'p' && cmd[2] == 'a' && cmd[3] == 'w' && cmd[4] == 'n' && cmd[5] == ' ') {
+        int pid = k_create_process(cmd + 6);
+        if (pid > 0) {
+            VGADriver::print_colored("[OK] Proses baru berhasil dibuat dengan PID: ", VGA_COLOR_LIGHT_GREEN);
+            char pid_c = '0' + (pid % 10);
+            VGADriver::putchar(pid_c);
+            VGADriver::println("");
+        }
     } else {
         VGADriver::print_colored("[ERROR] Perintah tidak dikenali: '", VGA_COLOR_LIGHT_RED);
         VGADriver::print_colored(cmd, VGA_COLOR_LIGHT_RED);
@@ -73,6 +89,11 @@ void execute_command(char* raw_input) {
 // Entry Point utama C++ yang dipanggil dari boot.asm
 extern "C" void kmain() {
     VGADriver::init();
+    
+    // Inisialisasi Modul Fase 2
+    init_memory_manager();
+    init_process_manager();
+
     VGADriver::print_banner();
 
     char input_buffer[128];
