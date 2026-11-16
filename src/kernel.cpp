@@ -2,7 +2,6 @@
 #include "keyboard.hpp"
 #include "kernel.hpp"
 
-// Utilitas String Freestanding
 int k_strcmp(const char* s1, const char* s2) {
     while (*s1 && (*s1 == *s2)) {
         s1++;
@@ -17,7 +16,6 @@ size_t k_strlen(const char* str) {
     return len;
 }
 
-// Menghapus spasi berlebih di awal dan akhir input
 char* k_trim(char* str) {
     while (*str == ' ') str++;
     if (*str == 0) return str;
@@ -27,16 +25,16 @@ char* k_trim(char* str) {
     return str;
 }
 
-// Implementasi Perintah CLI Modul 1
 void cmd_help() {
     VGADriver::print_colored("\nDaftar Perintah NYAWIT OS :\n", VGA_COLOR_LIGHT_CYAN);
     VGADriver::println("  help             - Menampilkan daftar perintah yang tersedia");
     VGADriver::println("  clear            - Membersihkan layar terminal VGA");
     VGADriver::println("  team / credits   - Menampilkan identitas anggota kelompok");
     VGADriver::println("  about            - Menampilkan deskripsi arsitektur NYAWIT OS");
-    VGADriver::println("  meminfo          - Menampilkan status alokasi memori heap");
-    VGADriver::println("  ps               - Menampilkan daftar proses aktif/PCB");
-    VGADriver::println("  spawn <nama>     - Membuat proses baru secara dinamis\n");
+    VGADriver::println("  meminfo          - Menampilkan kapasitas memori terpakai & tersedia");
+    VGADriver::println("  testmem          - Uji alokasi, dealokasi (free), & Out of Memory");
+    VGADriver::println("  ps               - Menampilkan tabel Thread Control Block (TCB)");
+    VGADriver::println("  testthread       - Uji 2 kernel thread & transisi 5 status thread\n");
 }
 
 void cmd_team() {
@@ -69,16 +67,12 @@ void execute_command(char* raw_input) {
         cmd_about();
     } else if (k_strcmp(cmd, "meminfo") == 0) {
         cmd_meminfo();
+    } else if (k_strcmp(cmd, "testmem") == 0) {
+        cmd_test_mem();
     } else if (k_strcmp(cmd, "ps") == 0) {
         cmd_ps();
-    } else if (cmd[0] == 's' && cmd[1] == 'p' && cmd[2] == 'a' && cmd[3] == 'w' && cmd[4] == 'n' && cmd[5] == ' ') {
-        int pid = k_create_process(cmd + 6);
-        if (pid > 0) {
-            VGADriver::print_colored("[OK] Proses baru berhasil dibuat dengan PID: ", VGA_COLOR_LIGHT_GREEN);
-            char pid_c = '0' + (pid % 10);
-            VGADriver::putchar(pid_c);
-            VGADriver::println("");
-        }
+    } else if (k_strcmp(cmd, "testthread") == 0) {
+        cmd_test_threads();
     } else {
         VGADriver::print_colored("[ERROR] Perintah tidak dikenali: '", VGA_COLOR_LIGHT_RED);
         VGADriver::print_colored(cmd, VGA_COLOR_LIGHT_RED);
@@ -86,14 +80,10 @@ void execute_command(char* raw_input) {
     }
 }
 
-// Entry Point utama C++ yang dipanggil dari boot.asm
 extern "C" void kmain() {
     VGADriver::init();
-    
-    // Inisialisasi Modul Fase 2
     init_memory_manager();
-    init_process_manager();
-
+    init_thread_manager();
     VGADriver::print_banner();
 
     char input_buffer[128];

@@ -3,43 +3,55 @@
 
 #include "vga.hpp"
 
+// Utilitas cetak angka desimal (freestanding tanpa stdlib)
+void k_print_uint(uint32_t num);
+
 // ==========================================
-// 1. STRUKTUR DATA ALOKATOR MEMORI
+// 1. ALOKATOR MEMORI DINAMIS (FASE 2 - POIN 6)
 // ==========================================
 struct MemBlock {
-    size_t size;          // Ukuran area memori (dalam byte)
-    bool is_free;         // Status: true jika kosong, false jika dipakai
+    size_t size;          // Ukuran payload memori (byte)
+    bool is_free;         // true = tersedia, false = terpakai
     MemBlock* next;       // Pointer ke blok memori berikutnya
 };
 
-// Fungsi Manajemen Memori Dinamis
 void init_memory_manager();
 void* k_malloc(size_t size);
 void k_free(void* ptr);
 void cmd_meminfo();
+void cmd_test_mem();
 
 // ==========================================
-// 2. STRUKTUR DATA PROCESS CONTROL BLOCK (PCB)
+// 2. PENGELOLAAN PROSES & THREAD (FASE 2 - POIN 2)
 // ==========================================
-enum ProcessState {
-    PROCESS_READY,
-    PROCESS_RUNNING,
-    PROCESS_WAITING,
-    PROCESS_TERMINATED
+enum ThreadState {
+    THREAD_NEW,
+    THREAD_READY,
+    THREAD_RUNNING,
+    THREAD_WAITING,
+    THREAD_TERMINATED
 };
 
-struct PCB {
-    int pid;                  // Process ID unik
-    char name[32];            // Nama proses
-    ProcessState state;       // Status eksekusi proses
-    uint32_t esp;             // Stack pointer untuk simpan context
-    PCB* next;                // Pointer ke PCB berikutnya (Linked List)
+struct TCB;
+typedef void (*ThreadEntry)(TCB* self);
+
+struct TCB {
+    uint32_t tid;             // Thread ID unik
+    char name[32];            // Nama thread
+    ThreadState state;        // Status: NEW, READY, RUNNING, WAITING, TERMINATED
+    ThreadEntry entry;        // Fungsi tugas yang dijalankan thread
+    uint8_t* stack_base;      // Alamat stack dinamis (dialokasikan via k_malloc)
+    size_t stack_size;        // Ukuran stack (byte)
+    uint32_t step;            // Tahap eksekusi kooperatif
+    uint32_t result;          // Hasil komputasi tugas thread
+    TCB* next;                // Pointer ke TCB berikutnya
 };
 
-// Fungsi Manajemen Proses
-void init_process_manager();
-int k_create_process(const char* name);
-bool k_terminate_process(int pid);
+void init_thread_manager();
+TCB* k_create_thread(const char* name, ThreadEntry entry);
+void k_set_thread_state(TCB* thread, ThreadState new_state);
+void k_run_scheduler();
 void cmd_ps();
+void cmd_test_threads();
 
 #endif
