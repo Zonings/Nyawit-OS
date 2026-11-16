@@ -1,5 +1,5 @@
-# Nyawit-OS
-Sebagai salah satu syarat lulus mata kuliah Sistem Operasi melalui Tugas besar membuat Mini OS[cite: 24]
+# 🌴Nyawit-OS
+Sebagai salah satu syarat lulus mata kuliah Sistem Operasi melalui Tugas Besar membuat Mini OS.
 
 ---
 
