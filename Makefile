@@ -15,8 +15,11 @@ BUILD_DIR = build
 KERNEL_BIN = $(BUILD_DIR)/nyawit.bin
 
 OBJS = $(BUILD_DIR)/boot.o \
+       $(BUILD_DIR)/context_switch.o \
        $(BUILD_DIR)/vga.o \
        $(BUILD_DIR)/keyboard.o \
+       $(BUILD_DIR)/gdt.o \
+       $(BUILD_DIR)/idt.o \
        $(BUILD_DIR)/memory.o \
        $(BUILD_DIR)/process.o \
        $(BUILD_DIR)/kernel.o
@@ -28,7 +31,7 @@ all: $(KERNEL_BIN)
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-$(BUILD_DIR)/boot.o: $(SRC_DIR)/boot.asm | $(BUILD_DIR)
+$(BUILD_DIR)/%.o: $(SRC_DIR)/%.asm | $(BUILD_DIR)
 	$(ASM) $(ASMFLAGS) $< -o $@
 
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)

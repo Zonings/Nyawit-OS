@@ -1,5 +1,7 @@
 #include "vga.hpp"
 #include "keyboard.hpp"
+#include "gdt.hpp"
+#include "idt.hpp"
 #include "kernel.hpp"
 
 int k_strcmp(const char* s1, const char* s2) {
@@ -34,7 +36,8 @@ void cmd_help() {
     VGADriver::println("  meminfo          - Menampilkan kapasitas memori terpakai & tersedia");
     VGADriver::println("  testmem          - Uji alokasi, dealokasi (free), & Out of Memory");
     VGADriver::println("  ps               - Menampilkan tabel Thread Control Block (TCB)");
-    VGADriver::println("  testthread       - Uji 2 kernel thread & transisi 5 status thread\n");
+    VGADriver::println("  testthread       - Uji 2 kernel thread & transisi 5 status (Kooperatif)");
+    VGADriver::println("  preempt          - Uji Preemptive Round-Robin Scheduler (PIT IRQ0)\n");
 }
 
 void cmd_team() {
@@ -73,6 +76,8 @@ void execute_command(char* raw_input) {
         cmd_ps();
     } else if (k_strcmp(cmd, "testthread") == 0) {
         cmd_test_threads();
+    } else if (k_strcmp(cmd, "preempt") == 0) {
+        cmd_test_preemptive();
     } else {
         VGADriver::print_colored("[ERROR] Perintah tidak dikenali: '", VGA_COLOR_LIGHT_RED);
         VGADriver::print_colored(cmd, VGA_COLOR_LIGHT_RED);
@@ -82,8 +87,14 @@ void execute_command(char* raw_input) {
 
 extern "C" void kmain() {
     VGADriver::init();
+    GDT::init();
+    IDT::init();
     init_memory_manager();
     init_thread_manager();
+
+    // Aktifkan interupsi perangkat keras (PIT Timer IRQ0)
+    asm volatile("sti");
+
     VGADriver::print_banner();
 
     char input_buffer[128];
