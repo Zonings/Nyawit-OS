@@ -3,7 +3,7 @@
 uint16_t* VGADriver::buffer = (uint16_t*)0xB8000;
 size_t VGADriver::row = 0;
 size_t VGADriver::col = 0;
-uint8_t VGADriver::color = 0x0F; // Putih di atas Hitam
+uint8_t VGADriver::color = 0x0F;
 
 uint8_t VGADriver::make_color(uint8_t fg, uint8_t bg) {
     return fg | (bg << 4);
@@ -25,6 +25,9 @@ void VGADriver::set_color(uint8_t fg, uint8_t bg) {
 }
 
 void VGADriver::clear() {
+    uint32_t eflags;
+    asm volatile("pushf; pop %0; cli" : "=r"(eflags));
+
     for (size_t y = 0; y < HEIGHT; y++) {
         for (size_t x = 0; x < WIDTH; x++) {
             const size_t index = y * WIDTH + x;
@@ -34,6 +37,8 @@ void VGADriver::clear() {
     row = 0;
     col = 0;
     update_cursor();
+
+    if (eflags & 0x200) asm volatile("sti");
 }
 
 void VGADriver::scroll() {
@@ -63,6 +68,9 @@ void VGADriver::update_cursor() {
 }
 
 void VGADriver::putchar(char c) {
+    uint32_t eflags;
+    asm volatile("pushf; pop %0; cli" : "=r"(eflags));
+
     if (c == '\n') {
         col = 0;
         row++;
@@ -89,6 +97,8 @@ void VGADriver::putchar(char c) {
 
     scroll();
     update_cursor();
+
+    if (eflags & 0x200) asm volatile("sti");
 }
 
 void VGADriver::print(const char* str) {
