@@ -2,6 +2,8 @@
 #include "keyboard.hpp"
 #include "gdt.hpp"
 #include "idt.hpp"
+#include "sync.hpp"
+#include "deadlock.hpp"
 #include "kernel.hpp"
 
 int k_strcmp(const char* s1, const char* s2) {
@@ -37,8 +39,12 @@ void cmd_help() {
     VGADriver::println("  testmem          - Uji alokasi, dealokasi (free), & Out of Memory");
     VGADriver::println("  ps               - Menampilkan tabel Thread Control Block (TCB)");
     VGADriver::println("  testthread       - Uji 2 kernel thread & transisi 5 status (Kooperatif)");
-    VGADriver::println("  preempt          - Uji Preemptive Round-Robin Scheduler (PIT IRQ0)\n");
+    VGADriver::println("  preempt          - Uji Preemptive Round-Robin Scheduler (PIT IRQ0)");
+    VGADriver::println("  testsync         - Uji race condition vs Mutex");
+    VGADriver::println("  deadlock         - Demo deadlock (circular wait)");
+    VGADriver::println("  deadlockfix      - Solusi deadlock dengan lock ordering\n");
 }
+
 
 void cmd_team() {
     VGADriver::print_colored("\n=== TIM PENGEMBANG NYAWIT OS ===\n", VGA_COLOR_LIGHT_BROWN);
@@ -78,6 +84,13 @@ void execute_command(char* raw_input) {
         cmd_test_threads();
     } else if (k_strcmp(cmd, "preempt") == 0) {
         cmd_test_preemptive();
+    } else if (k_strcmp(cmd, "testsync") == 0) {
+        test_synchronization();
+    } else if (k_strcmp(cmd, "deadlock") == 0) {
+        test_deadlock_demo();
+    } else if (k_strcmp(cmd, "deadlockfix") == 0) {
+        test_deadlock_fix();
+    
     } else {
         VGADriver::print_colored("[ERROR] Perintah tidak dikenali: '", VGA_COLOR_LIGHT_RED);
         VGADriver::print_colored(cmd, VGA_COLOR_LIGHT_RED);
