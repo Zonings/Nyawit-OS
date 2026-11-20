@@ -22,6 +22,8 @@ OBJS = $(BUILD_DIR)/boot.o \
        $(BUILD_DIR)/idt.o \
        $(BUILD_DIR)/memory.o \
        $(BUILD_DIR)/process.o \
+       $(BUILD_DIR)/sync.o \
+       $(BUILD_DIR)/deadlock.o \
        $(BUILD_DIR)/kernel.o
 
 .PHONY: all run clean
