@@ -202,8 +202,9 @@ static void task_hitung_sigma(TCB* self) {
 
 static void task_fibonacci(TCB* self) {
     if (self->step == 0) {
-        uint32_t a = 0, b = 1;
-        for (int i = 0; i < 5; i++) {
+        // Hitung sampai Fibonacci ke-5 (F_5 = 5): F1=1, F2=1, F3=2, F4=3, F5=5
+        uint32_t a = 1, b = 1;
+        for (int i = 3; i <= 5; i++) {
             uint32_t tmp = a + b;
             a = b;
             b = tmp;
@@ -217,8 +218,9 @@ static void task_fibonacci(TCB* self) {
 
         k_set_thread_state(self, THREAD_WAITING);
     } else {
-        uint32_t a = 5, b = 8;
-        for (int i = 5; i < 10; i++) {
+        // Lanjutkan dari F_4=3, F_5=5 sampai Fibonacci ke-10 (F_10 = 55)
+        uint32_t a = 3, b = 5;
+        for (int i = 6; i <= 10; i++) {
             uint32_t tmp = a + b;
             a = b;
             b = tmp;
@@ -315,6 +317,7 @@ extern "C" uint32_t k_schedule_tick(uint32_t current_esp) {
 
     return current_running_thread->esp;
 }
+
 // ==========================================================
 // TUGAS THREAD PREEMPTIVE (TANPA YIELD MANUAL)
 // ==========================================================
