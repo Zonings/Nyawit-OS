@@ -10,6 +10,7 @@ public:
 
 private:
     static bool shift_pressed;
+    static bool extended_key;
     static const char scancode_ascii[128];
     static const char scancode_ascii_shift[128];
 };
