@@ -1,6 +1,7 @@
 #include "keyboard.hpp"
 
 bool KeyboardDriver::shift_pressed = false;
+bool KeyboardDriver::extended_key = false;
 
 // Tabel Scancode Set 1 (Normal)
 const char KeyboardDriver::scancode_ascii[128] = {
@@ -26,6 +27,45 @@ char KeyboardDriver::getchar() {
         if (inb(0x64) & 0x01) {
             uint8_t scancode = inb(0x60);
 
+            // Deteksi prefix extended scancode PS/2 (0xE0) untuk tombol panah & PgUp/PgDn
+            if (scancode == 0xE0) {
+                extended_key = true;
+                continue;
+            }
+
+            if (extended_key) {
+                extended_key = false;
+
+                // Abaikan key release (bit ke-7 bernilai 1)
+                if (scancode & 0x80) {
+                    continue;
+                }
+
+                switch (scancode) {
+                    case 0x48: // Arrow Up
+                        VGADriver::scroll_up(1);
+                        break;
+                    case 0x50: // Arrow Down
+                        VGADriver::scroll_down(1);
+                        break;
+                    case 0x49: // Page Up
+                        VGADriver::scroll_up(10);
+                        break;
+                    case 0x51: // Page Down
+                        VGADriver::scroll_down(10);
+                        break;
+                    case 0x47: // Home (ke paling atas)
+                        VGADriver::scroll_up(200);
+                        break;
+                    case 0x4F: // End (kembali ke bawah)
+                        VGADriver::scroll_to_bottom();
+                        break;
+                    default:
+                        break;
+                }
+                continue;
+            }
+
             // Deteksi tombol Left Shift (0x2A) atau Right Shift (0x36) ditekan
             if (scancode == 0x2A || scancode == 0x36) {
                 shift_pressed = true;
@@ -37,7 +77,7 @@ char KeyboardDriver::getchar() {
                 continue;
             }
 
-            // Abaikan key release lainnya (bit ke-7 bernilai 1 / scancode >= 0x80)
+            // Abaikan key release lainnya
             if (scancode & 0x80) {
                 continue;
             }

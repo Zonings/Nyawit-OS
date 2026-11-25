@@ -48,16 +48,29 @@ public:
     static void print_colored(const char* str, uint8_t fg, uint8_t bg = VGA_COLOR_BLACK);
     static void print_banner();
 
+    // Kontrol Scrollback Terminal
+    static void scroll_up(size_t lines = 1);
+    static void scroll_down(size_t lines = 1);
+    static void scroll_to_bottom();
+
 private:
     static const size_t WIDTH = 80;
     static const size_t HEIGHT = 25;
+    static const size_t MAX_HISTORY = 200; // Menyimpan hingga 200 baris riwayat
+
     static uint16_t* buffer;
+    static uint16_t history[MAX_HISTORY][WIDTH];
+    static size_t top_line;
+    static size_t total_lines;
+    static size_t scroll_offset;
+
     static size_t row;
     static size_t col;
     static uint8_t color;
 
-    static void scroll();
+    static void render();
     static void update_cursor();
+    static void set_cursor_visible(bool visible);
     static uint8_t make_color(uint8_t fg, uint8_t bg);
     static uint16_t make_vga_entry(char c, uint8_t color);
 };
