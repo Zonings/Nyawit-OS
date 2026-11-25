@@ -45,7 +45,6 @@ static void k_thread_exit() {
 }
 
 void init_thread_manager() {
-    thread_head = nullptr;
     next_tid = 1;
     preemptive_active = false;
     tick_counter = 0;
@@ -63,6 +62,8 @@ void init_thread_manager() {
     main_kernel_tcb.is_preemptive = true;
     main_kernel_tcb.next = nullptr;
 
+    // Masukkan kernel_main ke daftar TCB agar tampil di perintah 'ps'
+    thread_head = &main_kernel_tcb;
     current_running_thread = &main_kernel_tcb;
 }
 
@@ -270,7 +271,6 @@ extern "C" uint32_t k_schedule_tick(uint32_t current_esp) {
         return current_esp;
     }
 
-    // Simpan stack pointer (ESP) milik thread yang sedang dipotong interupsi
     current_running_thread->esp = current_esp;
 
     tick_counter++;
@@ -279,14 +279,10 @@ extern "C" uint32_t k_schedule_tick(uint32_t current_esp) {
     }
     tick_counter = 0;
 
-    // Cari thread berikutnya yang READY dan bertipe preemptive secara Round-Robin
     TCB* next_thread = nullptr;
 
-    // 1. Cari mulai dari node setelah current_running_thread di dalam thread_head
-    TCB* scan = (current_running_thread == &main_kernel_tcb)
-                    ? thread_head
-                    : current_running_thread->next;
-
+    // Cari mulai dari node setelah current_running_thread
+    TCB* scan = current_running_thread->next;
     while (scan != nullptr) {
         if (scan->is_preemptive && scan->state == THREAD_READY) {
             next_thread = scan;
@@ -295,28 +291,22 @@ extern "C" uint32_t k_schedule_tick(uint32_t current_esp) {
         scan = scan->next;
     }
 
-    // 2. Jika belum ketemu, bungkus (wrap-around) ke main_kernel_tcb lalu awal thread_head
+    // Wrap-around dari awal thread_head (termasuk main_kernel_tcb)
     if (next_thread == nullptr) {
-        if (current_running_thread != &main_kernel_tcb && main_kernel_tcb.state == THREAD_READY) {
-            next_thread = &main_kernel_tcb;
-        } else {
-            scan = thread_head;
-            while (scan != nullptr && scan != current_running_thread) {
-                if (scan->is_preemptive && scan->state == THREAD_READY) {
-                    next_thread = scan;
-                    break;
-                }
-                scan = scan->next;
+        scan = thread_head;
+        while (scan != nullptr && scan != current_running_thread) {
+            if (scan->is_preemptive && scan->state == THREAD_READY) {
+                next_thread = scan;
+                break;
             }
+            scan = scan->next;
         }
     }
 
-    // Jika tidak ada kandidat lain (misalnya hanya tersisa kernel_main), lanjutkan thread saat ini
     if (next_thread == nullptr) {
         return current_esp;
     }
 
-    // Perbarui transisi status thread lama dan thread terpilih
     if (current_running_thread->state == THREAD_RUNNING) {
         current_running_thread->state = THREAD_READY;
     }
@@ -325,7 +315,6 @@ extern "C" uint32_t k_schedule_tick(uint32_t current_esp) {
 
     return current_running_thread->esp;
 }
-
 // ==========================================================
 // TUGAS THREAD PREEMPTIVE (TANPA YIELD MANUAL)
 // ==========================================================
@@ -407,12 +396,6 @@ void cmd_test_preemptive() {
 void cmd_ps() {
     VGADriver::print_colored("\nTID\tSTATUS\t\tHASIL\tNAMA THREAD\n", VGA_COLOR_LIGHT_BROWN);
     VGADriver::println("--------------------------------------------------");
-
-    if (thread_head == nullptr) {
-        VGADriver::println("  (Belum ada thread yang dijalankan. Ketik 'testthread' atau 'preempt')");
-        VGADriver::println("");
-        return;
-    }
 
     TCB* curr = thread_head;
     while (curr != nullptr) {
