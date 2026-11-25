@@ -120,18 +120,26 @@ void VGADriver::print_colored(const char* str, uint8_t fg, uint8_t bg) {
 }
 
 void VGADriver::print_banner() {
-    set_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
-    println("======================================================================");
-    println("  _   _ __   __ ___  _    _  ___  _____    ___   ____  ");
-    println(" | \\ | |\\ \\ / // _ \\| |  | ||_ _||_   _|  / _ \\ / ___| ");
-    println(" |  \\| | \\ V /| |_| | |  | | | |   | |   | | | |\\___ \\ ");
-    println(" | |\\  |  | | |  _  | |/\\| | | |   | |   | |_| | ___) |");
-    println(" |_| \\_|  |_| |_| |_|__/\\__|___|   |_|    \\___/ |____/ ");
-    println("                                                       ");
+    static const char* const banner[5] = {
+        "  ###   # ##   ##  #####  ##   ## ## ######   #####   ###### ",
+        "  ####  #  ## ##  ##   ## ##   ## ##   ##    ##   ## ##      ",
+        "  ## ## #   ###   ####### ## # ## ##   ##    ##   ##  #####  ",
+        "  ##  ###   ##    ##   ## ### ### ##   ##    ##   ##      ## ",
+        "  ##   ##   ##    ##   ## ##   ## ##   ##     #####  ######  "
+    };
+
+    putchar('\n');
+    set_color(VGA_COLOR_WHITE, VGA_COLOR_BLACK);
+    for (size_t r = 0; r < 5; r++) {
+        for (size_t c = 0; banner[r][c] != '\0'; c++) {
+            putchar(banner[r][c] == '#' ? (char)0xDB : ' ');
+        }
+        putchar('\n');
+    }
+    putchar('\n');
+
     set_color(VGA_COLOR_LIGHT_BROWN, VGA_COLOR_BLACK);
-    println("       Bare-Metal x86 32-Bit Operating System v1.0        ");
-    set_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
-    println("======================================================================");
+    println("  Bare-Metal x86 32-Bit Operating System v1.0");
     set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
-    println("Ketik 'help' untuk melihat daftar perintah yang tersedia.\n");
+    println("  Ketik 'help' untuk melihat daftar perintah yang tersedia.\n");
 }
