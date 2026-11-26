@@ -31,25 +31,28 @@ char* k_trim(char* str) {
 }
 
 void cmd_help() {
-    VGADriver::print_colored("\nDaftar Perintah NYAWIT OS :\n", VGA_COLOR_LIGHT_BROWN);
+    VGADriver::print_colored("\nDaftar Perintah NYAWIT OS :\n", VGA_COLOR_LIGHT_CYAN);
     VGADriver::println("  help             - Menampilkan daftar perintah yang tersedia");
     VGADriver::println("  clear            - Membersihkan layar terminal VGA");
     VGADriver::println("  team / credits   - Menampilkan identitas anggota kelompok");
     VGADriver::println("  about            - Menampilkan deskripsi arsitektur NYAWIT OS");
-    VGADriver::println("  meminfo          - Menampilkan kapasitas memori terpakai & bebas");
+    VGADriver::println("  meminfo          - Menampilkan kapasitas memori terpakai & tersedia");
     VGADriver::println("  testmem          - Uji alokasi, dealokasi (free), & Out of Memory");
     VGADriver::println("  ps               - Menampilkan tabel Thread Control Block (TCB)");
-    VGADriver::println("  testthread       - Uji 2 kernel thread & transisi 5 status");
-    VGADriver::println("  preempt          - Uji Preemptive Round-Robin Scheduler (PIT)");
+    VGADriver::println("  testthread       - Uji 2 kernel thread & transisi 5 status (Kooperatif)");
+    VGADriver::println("  preempt          - Uji Preemptive Round-Robin Scheduler (PIT IRQ0)");
     VGADriver::println("  testsync         - Uji race condition vs Mutex");
     VGADriver::println("  deadlock         - Demo deadlock (circular wait)");
     VGADriver::println("  deadlockfix      - Solusi deadlock dengan lock ordering");
     VGADriver::println("  ls               - Lihat daftar file dan folder");
     VGADriver::println("  touch <f>        - Bikin file kosong baru");
-    VGADriver::println("  write <f> <t>    - Tulis isi file");
+    VGADriver::println("  write <f> <t>    - Tulis isi file (isi lama diganti)");
     VGADriver::println("  append <f> <t>   - Tambah tulisan di akhir file");
     VGADriver::println("  cat <f>          - Baca isi file");
-    VGADriver::println("  rm <f>           - Hapus file atau folder kosong\n"); 
+    VGADriver::println("  rm <f>           - Hapus file atau folder kosong");
+    VGADriver::println("  su <user>/<root> - Pindah user (su root <sandi> atau su user)");
+    VGADriver::println("  izintest         - Tes otomatis hak akses");
+    VGADriver::println("  vfstest          - Tes otomatis file system\n");
 }
 
 
@@ -122,7 +125,7 @@ extern "C" void kmain() {
     char input_buffer[128];
 
     while (true) {
-                vfs_print_prompt();
+        vfs_print_prompt();
 
         KeyboardDriver::readline(input_buffer, sizeof(input_buffer));
         execute_command(input_buffer);
