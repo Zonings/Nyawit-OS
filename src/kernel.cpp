@@ -5,6 +5,7 @@
 #include "sync.hpp"
 #include "deadlock.hpp"
 #include "kernel.hpp"
+#include "vfs.hpp"
 
 typedef unsigned long long uint64_t;
 
@@ -157,7 +158,16 @@ void cmd_help() {
     VGADriver::println("  preempt          - Uji Preemptive Round-Robin Scheduler (PIT IRQ0)");
     VGADriver::println("  testsync         - Uji race condition vs Mutex");
     VGADriver::println("  deadlock         - Demo deadlock (circular wait)");
-    VGADriver::println("  deadlockfix      - Solusi deadlock dengan lock ordering\n");
+    VGADriver::println("  deadlockfix      - Solusi deadlock dengan lock ordering");
+    VGADriver::println("  ls               - Lihat daftar file dan folder");
+    VGADriver::println("  touch <f>        - Bikin file kosong baru");
+    VGADriver::println("  write <f> <t>    - Tulis isi file (isi lama diganti)");
+    VGADriver::println("  append <f> <t>   - Tambah tulisan di akhir file");
+    VGADriver::println("  cat <f>          - Baca isi file");
+    VGADriver::println("  rm <f>           - Hapus file atau folder kosong");
+    VGADriver::println("  su <user>/<root> - Pindah user (su root <sandi> atau su user)");
+    VGADriver::println("  izintest         - Tes otomatis hak akses");
+    VGADriver::println("  vfstest          - Tes otomatis file system\n");
 }
 
 void cmd_team() {
@@ -207,6 +217,8 @@ void execute_command(char* raw_input) {
         test_deadlock_demo();
     } else if (k_strcmp(cmd, "deadlockfix") == 0) {
         test_deadlock_fix();
+    } else if (vfs_handle_command(cmd)) {
+        // perintah VFS sudah ditangani
     } else {
         VGADriver::print_colored("[ERROR] Perintah tidak dikenali: '", VGA_COLOR_LIGHT_RED);
         VGADriver::print_colored(cmd, VGA_COLOR_LIGHT_RED);
@@ -220,6 +232,7 @@ extern "C" void kmain() {
     IDT::init();
     init_memory_manager();
     init_thread_manager();
+    init_vfs();
 
     // Aktifkan interupsi perangkat keras (PIT Timer IRQ0)
     asm volatile("sti");
@@ -229,10 +242,7 @@ extern "C" void kmain() {
     char input_buffer[128];
 
     while (true) {
-        VGADriver::print_colored("nyawit@kernel", VGA_COLOR_LIGHT_GREEN);
-        VGADriver::print(":");
-        VGADriver::print_colored("~", VGA_COLOR_LIGHT_BLUE);
-        VGADriver::print("$ ");
+        vfs_print_prompt();
 
         KeyboardDriver::readline(input_buffer, sizeof(input_buffer));
         execute_command(input_buffer);
