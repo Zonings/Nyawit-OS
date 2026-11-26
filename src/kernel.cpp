@@ -5,6 +5,7 @@
 #include "sync.hpp"
 #include "deadlock.hpp"
 #include "kernel.hpp"
+#include "vfs.hpp"
 
 int k_strcmp(const char* s1, const char* s2) {
     while (*s1 && (*s1 == *s2)) {
@@ -30,19 +31,25 @@ char* k_trim(char* str) {
 }
 
 void cmd_help() {
-    VGADriver::print_colored("\nDaftar Perintah NYAWIT OS :\n", VGA_COLOR_LIGHT_CYAN);
+    VGADriver::print_colored("\nDaftar Perintah NYAWIT OS :\n", VGA_COLOR_LIGHT_BROWN);
     VGADriver::println("  help             - Menampilkan daftar perintah yang tersedia");
     VGADriver::println("  clear            - Membersihkan layar terminal VGA");
     VGADriver::println("  team / credits   - Menampilkan identitas anggota kelompok");
     VGADriver::println("  about            - Menampilkan deskripsi arsitektur NYAWIT OS");
-    VGADriver::println("  meminfo          - Menampilkan kapasitas memori terpakai & tersedia");
+    VGADriver::println("  meminfo          - Menampilkan kapasitas memori terpakai & bebas");
     VGADriver::println("  testmem          - Uji alokasi, dealokasi (free), & Out of Memory");
     VGADriver::println("  ps               - Menampilkan tabel Thread Control Block (TCB)");
-    VGADriver::println("  testthread       - Uji 2 kernel thread & transisi 5 status (Kooperatif)");
-    VGADriver::println("  preempt          - Uji Preemptive Round-Robin Scheduler (PIT IRQ0)");
+    VGADriver::println("  testthread       - Uji 2 kernel thread & transisi 5 status");
+    VGADriver::println("  preempt          - Uji Preemptive Round-Robin Scheduler (PIT)");
     VGADriver::println("  testsync         - Uji race condition vs Mutex");
     VGADriver::println("  deadlock         - Demo deadlock (circular wait)");
-    VGADriver::println("  deadlockfix      - Solusi deadlock dengan lock ordering\n");
+    VGADriver::println("  deadlockfix      - Solusi deadlock dengan lock ordering");
+    VGADriver::println("  ls               - Lihat daftar file dan folder");
+    VGADriver::println("  touch <f>        - Bikin file kosong baru");
+    VGADriver::println("  write <f> <t>    - Tulis isi file");
+    VGADriver::println("  append <f> <t>   - Tambah tulisan di akhir file");
+    VGADriver::println("  cat <f>          - Baca isi file");
+    VGADriver::println("  rm <f>           - Hapus file atau folder kosong\n"); 
 }
 
 
@@ -90,7 +97,8 @@ void execute_command(char* raw_input) {
         test_deadlock_demo();
     } else if (k_strcmp(cmd, "deadlockfix") == 0) {
         test_deadlock_fix();
-    
+    } else if (vfs_handle_command(cmd)) {
+        // perintah VFS sudah ditangani
     } else {
         VGADriver::print_colored("[ERROR] Perintah tidak dikenali: '", VGA_COLOR_LIGHT_RED);
         VGADriver::print_colored(cmd, VGA_COLOR_LIGHT_RED);
@@ -104,6 +112,7 @@ extern "C" void kmain() {
     IDT::init();
     init_memory_manager();
     init_thread_manager();
+    init_vfs();
 
     // Aktifkan interupsi perangkat keras (PIT Timer IRQ0)
     asm volatile("sti");
@@ -113,10 +122,7 @@ extern "C" void kmain() {
     char input_buffer[128];
 
     while (true) {
-        VGADriver::print_colored("nyawit@kernel", VGA_COLOR_LIGHT_GREEN);
-        VGADriver::print(":");
-        VGADriver::print_colored("~", VGA_COLOR_LIGHT_BLUE);
-        VGADriver::print("$ ");
+                vfs_print_prompt();
 
         KeyboardDriver::readline(input_buffer, sizeof(input_buffer));
         execute_command(input_buffer);
