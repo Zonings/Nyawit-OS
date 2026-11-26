@@ -6,24 +6,31 @@ size_t k_strlen(const char* s);
 #define MAX_ENTRY 32    // maksimal file + folder
 #define MAX_PATH  40
 #define MAX_ISI   512   // maksimal isi 1 file
+#define SANDI_ROOT "nyawit"   // sandi untuk masuk sebagai root
 
-enum { OK, E_NONE, E_ADA, E_FOLDER, E_BUKAN_FOLDER, E_PENUH, E_ISI };
+enum { OK, E_NONE, E_ADA, E_FOLDER, E_BUKAN_FOLDER, E_PENUH, E_ISI, E_DITOLAK };
 
 static const char* const PESAN[] = {
     "OK", "Tidak ada", "Sudah ada", "Ini folder",
-    "Bukan folder", "Penuh / Out of Memory", "Folder masih ada isinya"
+    "Bukan folder", "Penuh / Out of Memory", "Folder masih ada isinya",
+    "Akses ditolak"
 };
 
 // 1 baris tabel = 1 file atau folder. Namanya disimpan sebagai path lengkap.
 struct Entry {
     bool ada;              // slot ini terpakai atau tidak
     bool folder;
+    bool baca_ok;          // user biasa boleh membaca file ini
+    bool tulis_ok;         // user biasa boleh mengubah / menghapus file ini
     char path[MAX_PATH];   // contoh: "/tugas/a.txt"
     char* isi;             // isi file (dari k_malloc), folder = nullptr
 };
 
 static Entry tabel[MAX_ENTRY];   // tabel[0] = root "/"
 static char cwd[MAX_PATH] = "/"; // folder yang sedang dibuka
+static bool user_root = false;   // true = root (bebas akses), false = user biasa
+
+static void cmd_test_izin();
 
 // ---------- fungsi bantu ----------
 
@@ -75,6 +82,22 @@ static void induk(const char* path, char* hasil) {
     hasil[n - 1] = '\0';
 }
 
+// ---------- hak akses ----------
+
+// root boleh semuanya. User biasa harus punya izin di file itu.
+static bool boleh(int i, bool mau_tulis) {
+    if (user_root) return true;
+    return mau_tulis ? tabel[i].tulis_ok : tabel[i].baca_ok;
+}
+
+static void set_izin(const char* path, bool r, bool w) {
+    int i = cari(path);
+    if (i >= 0) {
+        tabel[i].baca_ok = r;
+        tabel[i].tulis_ok = w;
+    }
+}
+
 // ---------- operasi VFS ----------
 
 static int buat(const char* path, bool folder) {
@@ -98,6 +121,8 @@ static int buat(const char* path, bool folder) {
         }
         salin(e->path, path, k_strlen(path) + 1);
         e->folder = folder;
+        e->baca_ok = true;                  // file baru: semua boleh baca & tulis
+        e->tulis_ok = true;
         e->ada = true;
         return OK;
     }
@@ -113,6 +138,8 @@ static int tulis(const char* path, const char* teks, int len) {
         i = cari(path);
     } else if (tabel[i].folder) {
         return E_FOLDER;
+    } else if (!boleh(i, true)) {
+        return E_DITOLAK;
     }
     if (len > MAX_ISI - 1) len = MAX_ISI - 1;
     salin(tabel[i].isi, teks, len);
@@ -125,6 +152,7 @@ static int tambah(const char* path, const char* teks, int len) {
     int i = cari(path);
     if (i < 0) return E_NONE;
     if (tabel[i].folder) return E_FOLDER;
+    if (!boleh(i, true)) return E_DITOLAK;
     int sekarang = k_strlen(tabel[i].isi);
     if (sekarang + len > MAX_ISI - 1) return E_PENUH;     // file sudah kepenuhan
     salin(tabel[i].isi + sekarang, teks, len);
@@ -136,6 +164,7 @@ static int baca(const char* path, int* i) {
     *i = cari(path);
     if (*i < 0) return E_NONE;
     if (tabel[*i].folder) return E_FOLDER;
+    if (!boleh(*i, false)) return E_DITOLAK;
     return OK;
 }
 
@@ -152,6 +181,7 @@ static int hapus(const char* path) {
             if (k_strcmp(ibu, path) == 0) return E_ISI;
         }
     } else {
+        if (!boleh(i, true)) return E_DITOLAK;
         k_free(tabel[i].isi);               // kembalikan memori ke alokator
     }
     tabel[i].ada = false;
@@ -175,17 +205,33 @@ void init_vfs() {
     salin(tabel[0].path, "/", 2);
     tabel[0].ada = true;
     tabel[0].folder = true;
+    tabel[0].baca_ok = true;
+    tabel[0].tulis_ok = true;
     tabel[0].isi = nullptr;
     cwd[0] = '/';
     cwd[1] = '\0';
+
+    // dua file contoh untuk tes hak akses (dibuat sebagai root)
+    user_root = true;
+    const char* s1 = "mode=kernel\n";
+    buat("/sistem.cfg", false);
+    tulis("/sistem.cfg", s1, k_strlen(s1));
+    set_izin("/sistem.cfg", true, false);        // user hanya boleh baca
+
+    const char* s2 = "data rahasia\n";
+    buat("/rahasia.txt", false);
+    tulis("/rahasia.txt", s2, k_strlen(s2));
+    set_izin("/rahasia.txt", false, false);      // user tidak boleh apa-apa
+    user_root = false;                           // setelah boot, mulai sebagai user biasa
 }
 
-// "/" ditampilkan sebagai "~" supaya sama seperti prompt Fase 1
+// "/" ditampilkan sebagai "~". Tanda # = root, $ = user biasa
 void vfs_print_prompt() {
-    VGADriver::print_colored("nyawit@kernel", VGA_COLOR_LIGHT_GREEN);
+    if (user_root) VGADriver::print_colored("root@kernel", VGA_COLOR_LIGHT_RED);   // root = merah
+    else VGADriver::print_colored("nyawit@kernel", VGA_COLOR_LIGHT_GREEN);         // user = hijau
     VGADriver::print(":");
     VGADriver::print_colored(k_strcmp(cwd, "/") == 0 ? "~" : cwd, VGA_COLOR_LIGHT_BLUE);
-    VGADriver::print("$ ");
+    VGADriver::print(user_root ? "# " : "$ ");
 }
 
 // ---------- perintah CLI ----------
@@ -204,8 +250,20 @@ static void cmd_ls(const char* path) {
 
         int n = k_strlen(tabel[j].path);           // ambil nama terakhir saja
         while (n > 0 && tabel[j].path[n - 1] != '/') n--;
-        VGADriver::print(tabel[j].path + n);
-        VGADriver::print(tabel[j].folder ? "/\n" : "\n");
+        const char* nama = tabel[j].path + n;
+        // warna nama file untuk user biasa: merah = tidak boleh dibaca, kuning = baca saja
+        if (tabel[j].folder || user_root) VGADriver::print(nama);
+        else if (!tabel[j].baca_ok) VGADriver::print_colored(nama, VGA_COLOR_LIGHT_RED);
+        else if (!tabel[j].tulis_ok) VGADriver::print_colored(nama, VGA_COLOR_LIGHT_BROWN);
+        else VGADriver::print(nama);
+        if (tabel[j].folder) {
+            VGADriver::println("/");
+        } else {                                   // file: tampilkan izinnya, contoh [rw]
+            VGADriver::print("  [");
+            VGADriver::print(tabel[j].baca_ok ? "r" : "-");
+            VGADriver::print(tabel[j].tulis_ok ? "w" : "-");
+            VGADriver::println("]");
+        }
         jumlah++;
     }
     if (jumlah == 0) VGADriver::println("(kosong)");
@@ -288,7 +346,26 @@ bool vfs_handle_command(char* cmd) {
         cmd_test_fs();
         return true;
     }
-
+    if (k_strcmp(c, "izintest") == 0) {
+        cmd_test_izin();
+        return true;
+    }
+    if (k_strcmp(c, "su") == 0) {
+        if (a != nullptr && k_strcmp(a, "user") == 0) {
+            user_root = false;
+            VGADriver::println("Sekarang kamu masuk sebagai user.");
+        } else if (a != nullptr && k_strcmp(a, "root") == 0) {
+            if (b != nullptr && k_strcmp(b, SANDI_ROOT) == 0) {
+                user_root = true;
+                VGADriver::println("Sekarang kamu masuk sebagai root.");
+            } else {
+                VGADriver::println("Sandi salah atau belum diisi. Contoh: su root <sandi>");
+            }
+        } else {
+            VGADriver::println("Pilih user: su user  atau  su root <sandi>");
+        }
+        return true;
+    }
     if (k_strcmp(c, "ls") == 0) {
         if (a == nullptr) cmd_ls(cwd);
         else if (buat_path(a, path)) cmd_ls(path);
@@ -361,6 +438,8 @@ static void cek(const char* teks, int rc, int harapan) {
 
 void cmd_test_fs() {
     int f;
+    bool lama = user_root;
+    user_root = true;                       // tes CRUD dijalankan sebagai root
     VGADriver::print_colored("\n== TES VFS ==\n", VGA_COLOR_LIGHT_CYAN);
 
     cek("mkdir /uji", buat("/uji", true), OK);
@@ -377,5 +456,39 @@ void cmd_test_fs() {
     cek("rm /uji/a.txt", hapus("/uji/a.txt"), OK);
     cek("rm /uji", hapus("/uji"), OK);
     cek("cat /uji/a.txt (sudah dihapus)", baca("/uji/a.txt", &f), E_NONE);
+    VGADriver::putchar('\n');
+    user_root = lama;
+}
+
+// ---------- tes hak akses ----------
+// Yang diizinkan harus berhasil (OK), yang tidak diizinkan harus ditolak (Akses ditolak).
+
+static void cmd_test_izin() {
+    int f;
+    bool lama = user_root;
+    VGADriver::print_colored("\n== TES HAK AKSES ==\n", VGA_COLOR_LIGHT_CYAN);
+
+    user_root = true;                                  // siapkan bahan tes sebagai root
+    buat("/izin.txt", false);
+    tulis("/izin.txt", "data\n", 5);
+    set_izin("/izin.txt", true, false);                // izin r: baca saja
+
+    user_root = false;                                 // sekarang jadi user biasa
+    cek("user baca (izin r)", baca("/izin.txt", &f), OK);
+    cek("user tulis (izin r)", tulis("/izin.txt", "x\n", 2), E_DITOLAK);
+    cek("user tambah (izin r)", tambah("/izin.txt", "x\n", 2), E_DITOLAK);
+    cek("user hapus (izin r)", hapus("/izin.txt"), E_DITOLAK);
+
+    user_root = true;
+    set_izin("/izin.txt", false, false);               // kunci total
+    user_root = false;
+    cek("user baca (terkunci)", baca("/izin.txt", &f), E_DITOLAK);
+
+    user_root = true;                                  // root boleh semuanya
+    cek("root baca (terkunci)", baca("/izin.txt", &f), OK);
+    cek("root tulis (terkunci)", tulis("/izin.txt", "ok\n", 3), OK);
+    cek("root hapus (terkunci)", hapus("/izin.txt"), OK);
+
+    user_root = lama;
     VGADriver::putchar('\n');
 }

@@ -49,7 +49,10 @@ void cmd_help() {
     VGADriver::println("  write <f> <t>    - Tulis isi file");
     VGADriver::println("  append <f> <t>   - Tambah tulisan di akhir file");
     VGADriver::println("  cat <f>          - Baca isi file");
-    VGADriver::println("  rm <f>           - Hapus file atau folder kosong\n"); 
+    VGADriver::println("  rm <f>           - Hapus file atau folder kosong");
+    VGADriver::println("  su <root>/<user> - Pindah user (su root <sandi> atau su user)");
+    VGADriver::println("  izintest         - Tes otomatis hak akses");
+    VGADriver::println("  vfstest          - Tes otomatis file system\n");
 }
 
 
