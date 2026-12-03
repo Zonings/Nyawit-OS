@@ -39,14 +39,20 @@ static inline uint8_t inb(uint16_t port) {
 
 class VGADriver {
 public:
+    static const size_t WIDTH = 80;
+    static const size_t HEIGHT = 25;
+
     static void init();
     static void clear();
     static void set_color(uint8_t fg, uint8_t bg);
+    static uint8_t make_color(uint8_t fg, uint8_t bg);
+    static void put_at(size_t x, size_t y, char c, uint8_t attr);
     static void putchar(char c);
     static void print(const char* str);
     static void println(const char* str);
     static void print_colored(const char* str, uint8_t fg, uint8_t bg = VGA_COLOR_BLACK);
     static void print_banner();
+    static void print_animated_banner();
 
     // Kontrol Scrollback Terminal
     static void scroll_up(size_t lines = 1);
@@ -54,8 +60,6 @@ public:
     static void scroll_to_bottom();
 
 private:
-    static const size_t WIDTH = 80;
-    static const size_t HEIGHT = 25;
     static const size_t MAX_HISTORY = 200; // Menyimpan hingga 200 baris riwayat
 
     static uint16_t* buffer;
@@ -71,7 +75,6 @@ private:
     static void render();
     static void update_cursor();
     static void set_cursor_visible(bool visible);
-    static uint8_t make_color(uint8_t fg, uint8_t bg);
     static uint16_t make_vga_entry(char c, uint8_t color);
 };
 

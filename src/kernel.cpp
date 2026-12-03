@@ -4,6 +4,7 @@
 #include "idt.hpp"
 #include "sync.hpp"
 #include "deadlock.hpp"
+#include "sawit_game.hpp"
 #include "kernel.hpp"
 #include "vfs.hpp"
 
@@ -151,6 +152,7 @@ void cmd_help() {
     VGADriver::println("  team / credits   - Menampilkan identitas anggota kelompok");
     VGADriver::println("  about            - Menampilkan deskripsi arsitektur NYAWIT OS");
     VGADriver::println("  timbang <kg> <rp>- Kalkulator harga TBS (potongan sortasi 3%)");
+    VGADriver::println("  sawitgame        - Minigame truk sawit, grafik CPO, & panen");
     VGADriver::println("  meminfo          - Menampilkan kapasitas memori terpakai & tersedia");
     VGADriver::println("  testmem          - Uji alokasi, dealokasi (free), & Out of Memory");
     VGADriver::println("  ps               - Menampilkan tabel Thread Control Block (TCB)");
@@ -201,6 +203,8 @@ void execute_command(char* raw_input) {
     } else if (k_strcmp(cmd, "timbang") == 0 || k_strncmp(cmd, "timbang ", 8) == 0) {
         const char* args = (k_strlen(cmd) > 7) ? (cmd + 7) : "";
         cmd_timbang(args);
+    } else if (k_strcmp(cmd, "sawitgame") == 0) {
+        cmd_sawit_game();
     } else if (k_strcmp(cmd, "meminfo") == 0) {
         cmd_meminfo();
     } else if (k_strcmp(cmd, "testmem") == 0) {
