@@ -20,6 +20,22 @@ uint16_t VGADriver::make_vga_entry(char c, uint8_t color) {
     return c16 | (color16 << 8);
 }
 
+void VGADriver::put_at(size_t x, size_t y, char c, uint8_t attr) {
+    if (x >= WIDTH || y >= HEIGHT) return;
+
+    uint32_t eflags;
+    asm volatile("pushf; pop %0; cli" : "=r"(eflags));
+
+    size_t start_logical = (total_lines > HEIGHT) ? ((total_lines - HEIGHT) - scroll_offset) : 0;
+    size_t phys_row = (top_line + start_logical + y) % MAX_HISTORY;
+    uint16_t entry = make_vga_entry(c, attr);
+
+    history[phys_row][x] = entry;
+    buffer[y * WIDTH + x] = entry;
+
+    if (eflags & 0x200) asm volatile("sti");
+}
+
 void VGADriver::init() {
     color = make_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
     clear();
@@ -245,27 +261,88 @@ void VGADriver::print_colored(const char* str, uint8_t fg, uint8_t bg) {
     color = old_color;
 }
 
-void VGADriver::print_banner() {
-    static const char* const banner[5] = {
+static void draw_palm_logo_left(size_t start_row) {
+    // Legenda karakter:
+    // '#' = daun hijau tua (VGA_COLOR_GREEN)
+    // '^' = daun hijau muda (VGA_COLOR_LIGHT_GREEN)
+    // '@' = buah sawit merah (VGA_COLOR_LIGHT_RED)
+    // '+' = batang sawit coklat (VGA_COLOR_BROWN)
+    const char* sprite[12] = {
+        "    ..^^^...      ",
+        "  ^^..^##..^^     ",
+        " ^^^..^^#..^^^    ",
+        "  ^^^^.^#..^^^^   ",
+        " ^^..^.^#..^..^^  ",
+        "###..^^^#^^^..### ",
+        "###^^^^@@@^^..### ",
+        " #^..^@@@@@^..^^^#",
+        " ##  ..@@@..  ## #",
+        "      .+@+.       ",
+        "      .+++.       ",
+        "      .+++.       "
+    };
+
+    uint8_t dark_green_attr  = VGADriver::make_color(VGA_COLOR_GREEN, VGA_COLOR_BLACK);
+    uint8_t light_green_attr = VGADriver::make_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
+    uint8_t fruit_attr       = VGADriver::make_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK);
+    uint8_t trunk_attr       = VGADriver::make_color(VGA_COLOR_BROWN, VGA_COLOR_BLACK);
+    uint8_t bg_attr          = VGADriver::make_color(VGA_COLOR_BLACK, VGA_COLOR_BLACK);
+
+    for (size_t r = 0; r < 12; r++) {
+        for (size_t c = 0; c < 18; c++) {
+            char ch = sprite[r][c];
+            if (ch == '#') {
+                VGADriver::put_at(1 + c, start_row + r, (char)0xDB, dark_green_attr);
+            } else if (ch == '^') {
+                VGADriver::put_at(1 + c, start_row + r, (char)0xDB, light_green_attr);
+            } else if (ch == '@') {
+                VGADriver::put_at(1 + c, start_row + r, (char)0xDB, fruit_attr);
+            } else if (ch == '+') {
+                VGADriver::put_at(1 + c, start_row + r, (char)0xDB, trunk_attr);
+            } else {
+                VGADriver::put_at(1 + c, start_row + r, ' ', bg_attr);
+            }
+        }
+    }
+}
+
+static void draw_nyawit_two_tone_right(size_t start_row) {
+    // Teks NYAWIT OS di sisi kanan: setengah atas HIJAU, setengah bawah COKLAT (VGA_COLOR_BROWN)
+    const char* lines[8] = {
         "  ###   # ##   ##  #####  ##   ## ## ######   #####   ###### ",
         "  ####  #  ## ##  ##   ## ##   ## ##   ##    ##   ## ##      ",
         "  ## ## #   ###   ####### ## # ## ##   ##    ##   ##  #####  ",
         "  ##  ###   ##    ##   ## ### ### ##   ##    ##   ##      ## ",
-        "  ##   ##   ##    ##   ## ##   ## ##   ##     #####  ######  "
+        "  ##   ##   ##    ##   ## ##   ## ##   ##     #####  ######  ",
+        "  Bare-Metal x86 32-Bit Operating System - NYAWIT OS         ",
+        "  Ketik 'help' untuk bantuan | 'sawitgame' untuk main        ",
+        "  Gunakan Panah Atas/Bawah atau PgUp/PgDn untuk scroll       "
     };
 
-    putchar('\n');
-    set_color(VGA_COLOR_WHITE, VGA_COLOR_BLACK);
-    for (size_t r = 0; r < 5; r++) {
-        for (size_t c = 0; banner[r][c] != '\0'; c++) {
-            putchar(banner[r][c] == '#' ? (char)0xDB : ' ');
-        }
-        putchar('\n');
-    }
-    putchar('\n');
+    uint8_t upper_green = VGADriver::make_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
+    uint8_t lower_brown = VGADriver::make_color(VGA_COLOR_BROWN, VGA_COLOR_BLACK);
 
-    set_color(VGA_COLOR_LIGHT_BROWN, VGA_COLOR_BLACK);
-    println("  Bare-Metal x86 32-Bit Operating System v1.0");
-    set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
-    println("  Ketik 'help' untuk bantuan. Gunakan Panah Atas/Bawah atau PgUp/PgDn untuk scroll.\n");
+    for (size_t r = 0; r < 8; r++) {
+        uint8_t attr = (r < 4) ? upper_green : lower_brown;
+        for (size_t c = 0; lines[r][c] != '\0'; c++) {
+            char ch = (r < 5 && lines[r][c] == '#') ? (char)0xDB : lines[r][c];
+            VGADriver::put_at(20 + c, start_row + r + 1, ch, attr);
+        }
+    }
+}
+
+void VGADriver::print_animated_banner() {
+    clear();
+    size_t start_row = 1;
+
+    draw_palm_logo_left(start_row);
+    draw_nyawit_two_tone_right(start_row);
+
+    row = start_row + 12;
+    col = 0;
+    update_cursor();
+}
+
+void VGADriver::print_banner() {
+    print_animated_banner();
 }
