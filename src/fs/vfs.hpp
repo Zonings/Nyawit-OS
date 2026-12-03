@@ -1,7 +1,7 @@
 #ifndef VFS_HPP
 #define VFS_HPP
 
-#include "kernel.hpp"
+#include "../kernel/kernel.hpp"
 
 // #7 Virtual File System sederhana
 // File dan folder disimpan di RAM. Isi file diambil dengan k_malloc().

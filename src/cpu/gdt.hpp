@@ -1,7 +1,7 @@
 #ifndef GDT_HPP
 #define GDT_HPP
 
-#include "vga.hpp"
+#include "../drivers/vga.hpp"
 
 struct GDTEntry {
     uint16_t limit_low;

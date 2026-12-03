@@ -1,7 +1,7 @@
 #ifndef KERNEL_HPP
 #define KERNEL_HPP
 
-#include "vga.hpp"
+#include "../drivers/vga.hpp"
 
 // Utilitas cetak angka desimal (freestanding tanpa stdlib)
 void k_print_uint(uint32_t num);

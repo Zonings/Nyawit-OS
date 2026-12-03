@@ -1,5 +1,5 @@
 #include "sync.hpp"
-#include "idt.hpp"
+#include "../cpu/idt.hpp"
 
 #define SYNC_SLICE_TICKS        3        // 3 tick x 10 ms = 30 ms per time slice
 #define SYNC_TEST_ITERATIONS    500000u  // iterasi per thread

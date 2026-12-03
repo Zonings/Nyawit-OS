@@ -1,5 +1,5 @@
 #include "sawit_game.hpp"
-#include "vga.hpp"
+#include "../drivers/vga.hpp"
 
 static uint32_t rng_state = 0x5A172026u;
 

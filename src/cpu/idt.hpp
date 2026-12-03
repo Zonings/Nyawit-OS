@@ -1,7 +1,7 @@
 #ifndef IDT_HPP
 #define IDT_HPP
 
-#include "vga.hpp"
+#include "../drivers/vga.hpp"
 
 struct IDTEntry {
     uint16_t base_low;

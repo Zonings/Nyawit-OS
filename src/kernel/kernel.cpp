@@ -1,13 +1,12 @@
-#include "vga.hpp"
-#include "keyboard.hpp"
-#include "gdt.hpp"
-#include "idt.hpp"
+#include "../drivers/vga.hpp"
+#include "../drivers/keyboard.hpp"
+#include "../cpu/gdt.hpp"
+#include "../cpu/idt.hpp"
 #include "sync.hpp"
 #include "deadlock.hpp"
-#include "sawit_game.hpp"
+#include "../apps/sawit_game.hpp"
 #include "kernel.hpp"
-#include "vfs.hpp"
-
+#include "../fs/vfs.hpp"
 typedef unsigned long long uint64_t;
 
 int k_strcmp(const char* s1, const char* s2) {
