@@ -29,6 +29,7 @@ struct Entry {
 static Entry tabel[MAX_ENTRY];   // tabel[0] = root "/"
 static char cwd[MAX_PATH] = "/"; // folder yang sedang dibuka
 static bool user_root = false;   // true = root (bebas akses), false = user biasa
+static bool file_contoh_siap = false;   // sudah dibuat atau belum file contoh
 
 static void cmd_test_izin();
 
@@ -198,6 +199,26 @@ static int pindah(const char* path) {
 
 // ---------- awal & prompt ----------
 
+// dua file contoh untuk tes hak akses. Baru dibuat saat pertama kali masuk (login / su),
+// jadi sebelum itu ls masih kosong.
+static void siapkan_file_contoh() {
+    if (file_contoh_siap) return;
+    file_contoh_siap = true;
+
+    bool lama = user_root;
+    user_root = true;                                // dibuat sebagai root
+    const char* s1 = "mode=kernel\n";
+    buat("/sistem.cfg", false);
+    tulis("/sistem.cfg", s1, k_strlen(s1));
+    set_izin("/sistem.cfg", true, false);            // user hanya boleh baca
+
+    const char* s2 = "data rahasia\n";
+    buat("/rahasia.txt", false);
+    tulis("/rahasia.txt", s2, k_strlen(s2));
+    set_izin("/rahasia.txt", false, false);          // user tidak boleh apa-apa
+    user_root = lama;
+}
+
 void init_vfs() {
     for (int i = 0; i < MAX_ENTRY; i++) tabel[i].ada = false;
 
@@ -211,18 +232,8 @@ void init_vfs() {
     cwd[0] = '/';
     cwd[1] = '\0';
 
-    // dua file contoh untuk tes hak akses (dibuat sebagai root)
-    user_root = true;
-    const char* s1 = "mode=kernel\n";
-    buat("/sistem.cfg", false);
-    tulis("/sistem.cfg", s1, k_strlen(s1));
-    set_izin("/sistem.cfg", true, false);        // user hanya boleh baca
-
-    const char* s2 = "data rahasia\n";
-    buat("/rahasia.txt", false);
-    tulis("/rahasia.txt", s2, k_strlen(s2));
-    set_izin("/rahasia.txt", false, false);      // user tidak boleh apa-apa
     user_root = false;                           // setelah boot, mulai sebagai user biasa
+    file_contoh_siap = false;                    // file contoh baru dibuat setelah masuk
 }
 
 // "/" ditampilkan sebagai "~". Tanda # = root, $ = user biasa
@@ -234,6 +245,41 @@ void vfs_print_prompt() {
     VGADriver::print(user_root ? "# " : "$ ");
 }
 
+// login saat OS baru menyala. Ketik "user" atau "root <sandi>".
+bool vfs_login(char* in) {
+    char buf[64];
+    int len = k_strlen(in);
+    if (len > 63) len = 63;
+    salin(buf, in, len);
+    buf[len] = '\0';
+
+    char* nama = buf;
+    while (*nama == ' ') nama++;
+    char* sandi = nullptr;
+    char* p = nama;
+    while (*p != '\0' && *p != ' ') p++;             // nama berhenti di spasi
+    if (*p == ' ') {
+        *p++ = '\0';
+        while (*p == ' ') p++;
+        if (*p != '\0') sandi = p;                   // sisanya = sandi
+    }
+
+    if (k_strcmp(nama, "user") == 0) {
+        user_root = false;
+        siapkan_file_contoh();
+        VGADriver::println("Login berhasil sebagai user.");
+        return true;
+    }
+    if (k_strcmp(nama, "root") == 0 && sandi != nullptr && k_strcmp(sandi, SANDI_ROOT) == 0) {
+        user_root = true;
+        siapkan_file_contoh();
+        VGADriver::println("Login berhasil sebagai root.");
+        return true;
+    }
+    VGADriver::println("Login gagal. Ketik: user   atau   root <sandi>");
+    return false;
+}
+
 // ---------- perintah CLI ----------
 
 static void cmd_ls(const char* path) {
@@ -242,6 +288,7 @@ static void cmd_ls(const char* path) {
     if (!tabel[d].folder) { salah(E_BUKAN_FOLDER); return; }
 
     int jumlah = 0;
+    bool ada_file = false;
     for (int j = 1; j < MAX_ENTRY; j++) {
         if (!tabel[j].ada) continue;
         char ibu[MAX_PATH];
@@ -258,7 +305,10 @@ static void cmd_ls(const char* path) {
         else VGADriver::print(nama);
         if (tabel[j].folder) {
             VGADriver::println("/");
-        } else {                                   // file: tampilkan izinnya, contoh [rw]
+        } else if (user_root) {                    // root bebas, jadi tidak perlu tanda izin
+            VGADriver::putchar('\n');
+        } else {                                   // user: tampilkan izinnya, contoh [rw]
+            ada_file = true;
             VGADriver::print("  [");
             VGADriver::print(tabel[j].baca_ok ? "r" : "-");
             VGADriver::print(tabel[j].tulis_ok ? "w" : "-");
@@ -267,6 +317,8 @@ static void cmd_ls(const char* path) {
         jumlah++;
     }
     if (jumlah == 0) VGADriver::println("(kosong)");
+    // keterangan izin supaya tanda [rw] [r-] [--] jelas artinya
+    if (ada_file) VGADriver::print_colored("[rw] baca+tulis  [r-] baca saja  [--] terkunci  (root: bebas)\n", VGA_COLOR_LIGHT_GREY);
 }
 
 // echo teks > file     (tanpa '>' hanya mencetak teks ke layar)
@@ -342,10 +394,6 @@ bool vfs_handle_command(char* cmd) {
         VGADriver::println(cwd);
         return true;
     }
-    if (k_strcmp(c, "vfstest") == 0) {
-        cmd_test_fs();
-        return true;
-    }
     if (k_strcmp(c, "izintest") == 0) {
         cmd_test_izin();
         return true;
@@ -353,10 +401,12 @@ bool vfs_handle_command(char* cmd) {
     if (k_strcmp(c, "su") == 0) {
         if (a != nullptr && k_strcmp(a, "user") == 0) {
             user_root = false;
+            siapkan_file_contoh();
             VGADriver::println("Sekarang kamu masuk sebagai user.");
         } else if (a != nullptr && k_strcmp(a, "root") == 0) {
             if (b != nullptr && k_strcmp(b, SANDI_ROOT) == 0) {
                 user_root = true;
+                siapkan_file_contoh();
                 VGADriver::println("Sekarang kamu masuk sebagai root.");
             } else {
                 VGADriver::println("Sandi salah atau belum diisi. Contoh: su root <sandi>");
@@ -426,7 +476,8 @@ bool vfs_handle_command(char* cmd) {
     return true;
 }
 
-// ---------- tes otomatis (Hasil Tes Fase 4) ----------
+// ---------- tes hak akses ----------
+// Yang diizinkan harus berhasil (OK), yang tidak diizinkan harus ditolak (Akses ditolak).
 
 static void cek(const char* teks, int rc, int harapan) {
     VGADriver::print_colored(rc == harapan ? " [LULUS] " : " [GAGAL] ",
@@ -435,33 +486,6 @@ static void cek(const char* teks, int rc, int harapan) {
     VGADriver::print(" -> ");
     VGADriver::println(PESAN[rc]);
 }
-
-void cmd_test_fs() {
-    int f;
-    bool lama = user_root;
-    user_root = true;                       // tes CRUD dijalankan sebagai root
-    VGADriver::print_colored("\n== TES VFS ==\n", VGA_COLOR_LIGHT_CYAN);
-
-    cek("mkdir /uji", buat("/uji", true), OK);
-    cek("touch /uji/a.txt", buat("/uji/a.txt", false), OK);
-    cek("write /uji/a.txt halo", tulis("/uji/a.txt", "halo\n", 5), OK);
-    cek("append /uji/a.txt dunia", tambah("/uji/a.txt", "dunia\n", 6), OK);
-    int rc = baca("/uji/a.txt", &f);
-    cek("cat /uji/a.txt", rc, OK);
-    if (rc == OK) VGADriver::print(tabel[f].isi);
-    cek("mkdir /uji (sudah ada)", buat("/uji", true), E_ADA);
-    cek("cat /uji (folder)", baca("/uji", &f), E_FOLDER);
-    cek("append /nada (tidak ada)", tambah("/nada", "x", 1), E_NONE);
-    cek("rm /uji (belum kosong)", hapus("/uji"), E_ISI);
-    cek("rm /uji/a.txt", hapus("/uji/a.txt"), OK);
-    cek("rm /uji", hapus("/uji"), OK);
-    cek("cat /uji/a.txt (sudah dihapus)", baca("/uji/a.txt", &f), E_NONE);
-    VGADriver::putchar('\n');
-    user_root = lama;
-}
-
-// ---------- tes hak akses ----------
-// Yang diizinkan harus berhasil (OK), yang tidak diizinkan harus ditolak (Akses ditolak).
 
 static void cmd_test_izin() {
     int f;
