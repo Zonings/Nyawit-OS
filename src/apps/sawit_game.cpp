@@ -102,18 +102,18 @@ void cmd_sawit_game() {
     uint8_t border_attr = VGADriver::make_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK);
     uint8_t black_attr  = VGADriver::make_color(VGA_COLOR_BLACK, VGA_COLOR_BLACK);
 
-    const size_t play_left  = 1;
-    const size_t play_right = 51;
-    const size_t truck_y    = 21;
-    const size_t truck_w    = 15;
-    const size_t cab_step   = 6;
-    const size_t palm_fall_step = 2; // Sawit jatuh lebih cepat per tick
+    const size_t play_left      = 1;
+    const size_t play_right     = 51;
+    const size_t truck_y        = 21;
+    const size_t truck_w        = 15;
+    const size_t cab_step       = 6;
+    const size_t palm_fall_step = 2;
+    const uint32_t max_missed   = 3;
 
     size_t truck_x = 18;
     uint32_t money = 0;
     uint32_t caught = 0;
     uint32_t missed = 0;
-    const uint32_t max_missed = 3;
 
     uint32_t price_history[32];
     size_t hist_count = 0;
@@ -234,7 +234,7 @@ void cmd_sawit_game() {
         draw_str_at(13, 14, "Total Uang Didapat     : Rp ", hud_attr);
         draw_number_at(41, 14, money, val_attr);
         draw_str_at(11, 16, "======================================================", border_attr);
-        draw_str_at(13, 18, "Tekan tombol apa saja untuk kembali ke CLI...", hud_attr);
+        draw_str_at(13, 18, "Tekan tombol apa saja untuk kembali...", hud_attr);
     } else {
         draw_str_at(11, 9,  "======================================================", warn_attr);
         draw_str_at(13, 11, "Anda telah diganti karena inkompeten", warn_attr);
@@ -243,7 +243,7 @@ void cmd_sawit_game() {
         draw_str_at(13, 14, "Total Uang Didapat     : Rp ", hud_attr);
         draw_number_at(41, 14, money, val_attr);
         draw_str_at(11, 16, "======================================================", warn_attr);
-        draw_str_at(13, 18, "Tekan tombol apa saja untuk kembali ke CLI...", hud_attr);
+        draw_str_at(13, 18, "Tekan tombol apa saja untuk kembali...", hud_attr);
     }
 
     while (true) {
