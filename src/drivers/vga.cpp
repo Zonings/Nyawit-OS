@@ -49,9 +49,9 @@ void VGADriver::set_cursor_visible(bool visible) {
     outb(0x3D4, 0x0A);
     uint8_t cursor_start = inb(0x3D5);
     if (visible) {
-        cursor_start &= ~0x20; // Bit 5 = 0 -> kursor aktif
+        cursor_start &= ~0x20;
     } else {
-        cursor_start |= 0x20;  // Bit 5 = 1 -> sembunyikan kursor saat mode scrollback
+        cursor_start |= 0x20;
     }
     outb(0x3D4, 0x0A);
     outb(0x3D5, cursor_start);
@@ -87,7 +87,6 @@ void VGADriver::render() {
         }
     }
 
-    // Tampilkan indikator kecil di pojok kanan atas jika sedang melihat riwayat atas
     if (scroll_offset > 0) {
         const char* label = "[SCROLL MODE - PgDn/Bawah]";
         size_t len = 0;
@@ -174,7 +173,6 @@ void VGADriver::putchar(char c) {
 
     bool need_full_render = false;
 
-    // Jika sedang scroll ke atas lalu ada output/ketikan baru, otomatis turun ke bawah
     if (scroll_offset > 0) {
         scroll_offset = 0;
         need_full_render = true;
@@ -215,7 +213,6 @@ void VGADriver::putchar(char c) {
         }
     }
 
-    // Jika baris baru melewati kapasitas layar bawah, tambahkan baris ke ring buffer
     if (row >= total_lines) {
         uint16_t blank = make_vga_entry(' ', color);
         if (total_lines < MAX_HISTORY) {
@@ -315,8 +312,8 @@ static void draw_nyawit_two_tone_right(size_t start_row) {
         "  ##  ###   ##    ##   ## ### ### ##   ##    ##   ##      ## ",
         "  ##   ##   ##    ##   ## ##   ## ##   ##     #####  ######  ",
         "  Bare-Metal x86 32-Bit Operating System - NYAWIT OS         ",
-        "  Ketik 'help' untuk bantuan | 'sawitgame' untuk main        ",
-        "  Gunakan Panah Atas/Bawah atau PgUp/PgDn untuk scroll       "
+        "  Pilih kategori lalu langsung kelola perintah di dashboard    ",
+        "  Tekan M untuk Menu Utama | B untuk Kategori | C untuk CLI  "
     };
 
     uint8_t upper_green = VGADriver::make_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
