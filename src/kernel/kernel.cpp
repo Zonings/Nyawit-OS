@@ -167,8 +167,7 @@ void cmd_help() {
     VGADriver::println("  cat <f>          - Baca isi file");
     VGADriver::println("  rm <f>           - Hapus file atau folder kosong");
     VGADriver::println("  su <user>/<root> - Pindah user (su root <sandi> atau su user)");
-    VGADriver::println("  izintest         - Tes otomatis hak akses");
-    VGADriver::println("  vfstest          - Tes otomatis file system\n");
+    VGADriver::println("  izintest         - Tes otomatis hak akses\n");
 }
 
 void cmd_team() {
