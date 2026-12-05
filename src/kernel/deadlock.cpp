@@ -60,15 +60,29 @@ static Mutex* dl_waiting_on(TCB* t) {
     return nullptr;
 }
 
+// Daftar thread yang membentuk siklus deadlock (urutan mengikuti arah wait-for)
+static TCB*     deadlock_cycle_threads[SYNC_MAX_THREADS];
+static uint32_t deadlock_cycle_count = 0;
+
 static bool dl_find_cycle(TCB** th, uint32_t n) {
     for (uint32_t i = 0; i < n; i++) {
         TCB* cur = th[i];
+        uint32_t len = 0;
+        TCB* chain[SYNC_MAX_THREADS];
+        chain[len++] = cur;
         for (uint32_t step = 0; step <= n; step++) {
             Mutex* m = dl_waiting_on(cur);
             if (m == nullptr) break;
             TCB* holder = m->get_owner();
             if (holder == nullptr) break;
-            if (holder == th[i]) return true;
+            if (holder == th[i]) {
+                // Siklus ditemukan: simpan anggotanya
+                deadlock_cycle_count = len;
+                for (uint32_t k = 0; k < len; k++) deadlock_cycle_threads[k] = chain[k];
+                return true;
+            }
+            if (len >= SYNC_MAX_THREADS) break;
+            chain[len++] = holder;
             cur = holder;
         }
     }
@@ -92,6 +106,93 @@ static void dl_print_wait_for_graph(TCB** th, uint32_t n) {
         VGADriver::print_colored(holder ? holder->name : "(bebas)", VGA_COLOR_LIGHT_CYAN);
         VGADriver::println("");
     }
+}
+
+// ----------------------------------------------------------
+// Pemulihan deadlock: VICTIM SELECTION
+// ----------------------------------------------------------
+
+// Pilih satu korban dari siklus (kebijakan: thread pertama pada siklus)
+static TCB* dl_select_victim() {
+    if (deadlock_cycle_count == 0) return nullptr;
+    return deadlock_cycle_threads[0];
+}
+
+// Keluarkan thread dari antrean tunggu sebuah mutex (antrean tetap berurutan)
+static void dl_remove_from_wait_queue(Mutex* m, TCB* t) {
+    uint32_t flags = sync_irq_save();
+    TCB* kept[MUTEX_MAX_WAITERS];
+    uint32_t kept_count = 0;
+    for (uint32_t i = 0; i < m->wq_count; i++) {
+        TCB* w = m->wait_queue[(m->wq_head + i) % MUTEX_MAX_WAITERS];
+        if (w != t) kept[kept_count++] = w;
+    }
+    for (uint32_t i = 0; i < MUTEX_MAX_WAITERS; i++) {
+        m->wait_queue[i] = (i < kept_count) ? kept[i] : nullptr;
+    }
+    m->wq_head  = 0;
+    m->wq_count = kept_count;
+    sync_irq_restore(flags);
+}
+
+// Lepas semua mutex milik korban; Mutex::unlock() memindahkan hak akses
+// ke thread berikutnya di antrean (WAITING -> READY).
+static void dl_release_victim_mutexes(TCB* victim) {
+    Mutex* all[2] = { &mutexA, &mutexB };
+    for (uint32_t i = 0; i < 2; i++) {
+        Mutex* m = all[i];
+        if (!m->is_locked() || m->get_owner() != victim) continue;
+
+        TCB* next = (m->waiter_count() > 0) ? m->wait_queue[m->wq_head] : nullptr;
+
+        VGADriver::print("  - Melepas ");
+        VGADriver::print_colored(m->get_name(), VGA_COLOR_LIGHT_BROWN);
+        VGADriver::print(" milik ");
+        VGADriver::print_colored(victim->name, VGA_COLOR_LIGHT_RED);
+        m->unlock(victim);
+        if (next != nullptr) {
+            VGADriver::print(" -> hak akses dialihkan ke ");
+            VGADriver::print_colored(next->name, VGA_COLOR_LIGHT_GREEN);
+            VGADriver::print(" (WAITING -> READY)");
+        } else {
+            VGADriver::print(" (tidak ada thread yang mengantre)");
+        }
+        VGADriver::println("");
+    }
+}
+
+// Putus siklus: korban dihentikan, mutex-nya dilepas, thread lain tetap hidup
+static TCB* dl_recover_with_victim(TCB** th, uint32_t n) {
+    (void)th; (void)n;
+    TCB* victim = dl_select_victim();
+    if (victim == nullptr) return nullptr;
+
+    VGADriver::print_colored("\n[RECOVERY] Victim selection: memilih satu thread korban dari siklus\n", VGA_COLOR_LIGHT_BROWN);
+    VGADriver::print("  Anggota siklus : ");
+    for (uint32_t i = 0; i < deadlock_cycle_count; i++) {
+        VGADriver::print_colored(deadlock_cycle_threads[i]->name, VGA_COLOR_LIGHT_CYAN);
+        if (i + 1 < deadlock_cycle_count) VGADriver::print(", ");
+    }
+    VGADriver::println("");
+    VGADriver::print("  Korban dipilih : ");
+    VGADriver::print_colored(victim->name, VGA_COLOR_LIGHT_RED);
+    VGADriver::println(" (thread pertama pada siklus)");
+
+    // 1. Korban tidak lagi menunggu mutex mana pun
+    dl_remove_from_wait_queue(&mutexA, victim);
+    dl_remove_from_wait_queue(&mutexB, victim);
+
+    // 2. Hentikan hanya korban
+    k_set_thread_state(victim, THREAD_TERMINATED);
+    VGADriver::print("  Status ");
+    VGADriver::print_colored(victim->name, VGA_COLOR_LIGHT_RED);
+    VGADriver::print(" diubah menjadi ");
+    VGADriver::print_colored("TERMINATED", VGA_COLOR_LIGHT_RED);
+    VGADriver::println("");
+
+    // 3. Lepas mutex korban dan alihkan ke thread yang mengantre
+    dl_release_victim_mutexes(victim);
+    return victim;
 }
 
 // ----------------------------------------------------------
@@ -192,7 +293,34 @@ void test_deadlock_demo() {
         VGADriver::println("\n  Kondisi Coffman terpenuhi: mutual exclusion, hold-and-wait,");
         VGADriver::println("  no preemption (mutex), dan circular wait. Kedua thread macet selamanya.");
 
-        VGADriver::print_colored("\n[RECOVERY] Menghentikan paksa thread yang terjebak:\n", VGA_COLOR_LIGHT_BROWN);
+        TCB* victim = dl_recover_with_victim(th, 2);
+
+        if (victim != nullptr) {
+            VGADriver::print_colored("\n[STATUS THREAD SETELAH VICTIM SELECTION]\n", VGA_COLOR_LIGHT_BROWN);
+            dl_print_states(th, 2);
+
+            // Lanjutkan eksekusi: thread yang selamat harus selesai secara normal
+            VGADriver::print_colored("\nMelanjutkan thread yang selamat...\n", VGA_COLOR_LIGHT_BROWN);
+            sync_sched_start(th, 2);
+            bool rec_timeout = false;
+            while (!sync_all_terminated(th, 2)) {
+                if (sync_ticks() > DEADLOCK_TIMEOUT_TICKS) { rec_timeout = true; break; }
+                sync_main_idle();
+            }
+            sync_sched_stop();
+
+            VGADriver::print_colored("\n[STATUS AKHIR THREAD]\n", VGA_COLOR_LIGHT_BROWN);
+            dl_print_states(th, 2);
+
+            if (!rec_timeout) {
+                VGADriver::print_colored("\n[RECOVERY BERHASIL] Siklus deadlock terputus: korban ", VGA_COLOR_LIGHT_GREEN);
+                VGADriver::print_colored(victim->name, VGA_COLOR_LIGHT_RED);
+                VGADriver::print_colored(" ditutup,\n", VGA_COLOR_LIGHT_GREEN);
+                VGADriver::print_colored("  thread lainnya tetap berjalan dan selesai secara normal.\n", VGA_COLOR_LIGHT_GREEN);
+            } else {
+                VGADriver::print_colored("\n[RECOVERY GAGAL] Thread yang selamat tidak selesai dalam batas waktu.\n", VGA_COLOR_LIGHT_RED);
+            }
+        }
         sync_cleanup_threads(th, 2);
     } else if (finished) {
         VGADriver::print_colored("\n[INFO] Kedua thread selesai tanpa deadlock (penjadwalan tidak berinterleave). Ulangi pengujian.\n", VGA_COLOR_LIGHT_BROWN);
