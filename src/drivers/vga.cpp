@@ -20,6 +20,18 @@ uint16_t VGADriver::make_vga_entry(char c, uint8_t color) {
     return c16 | (color16 << 8);
 }
 
+size_t VGADriver::get_history_line_count() {
+    return total_lines;
+}
+
+uint16_t VGADriver::get_history_entry(size_t logical_row, size_t x) {
+    if (logical_row >= total_lines || x >= WIDTH) {
+        return make_vga_entry(' ', make_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
+    }
+    size_t phys_row = (top_line + logical_row) % MAX_HISTORY;
+    return history[phys_row][x];
+}
+
 void VGADriver::put_at(size_t x, size_t y, char c, uint8_t attr) {
     if (x >= WIDTH || y >= HEIGHT) return;
 
@@ -259,11 +271,6 @@ void VGADriver::print_colored(const char* str, uint8_t fg, uint8_t bg) {
 }
 
 static void draw_palm_logo_left(size_t start_row) {
-    // Legenda karakter:
-    // '#' = daun hijau tua (VGA_COLOR_GREEN)
-    // '^' = daun hijau muda (VGA_COLOR_LIGHT_GREEN)
-    // '@' = buah sawit merah (VGA_COLOR_LIGHT_RED)
-    // '+' = batang sawit coklat (VGA_COLOR_BROWN)
     const char* sprite[12] = {
         "    ..^^^...      ",
         "  ^^..^##..^^     ",
@@ -304,7 +311,6 @@ static void draw_palm_logo_left(size_t start_row) {
 }
 
 static void draw_nyawit_two_tone_right(size_t start_row) {
-    // Teks NYAWIT OS di sisi kanan: setengah atas HIJAU, setengah bawah COKLAT (VGA_COLOR_BROWN)
     const char* lines[8] = {
         "  ###   # ##   ##  #####  ##   ## ## ######   #####   ###### ",
         "  ####  #  ## ##  ##   ## ##   ## ##   ##    ##   ## ##      ",

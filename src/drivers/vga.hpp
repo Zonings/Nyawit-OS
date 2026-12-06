@@ -41,6 +41,7 @@ class VGADriver {
 public:
     static const size_t WIDTH = 80;
     static const size_t HEIGHT = 25;
+    static const size_t MAX_HISTORY = 200; // Menyimpan hingga 200 baris riwayat
 
     static void init();
     static void clear();
@@ -54,14 +55,16 @@ public:
     static void print_banner();
     static void print_animated_banner();
 
+    // Akses riwayat scrollback untuk snapshot dashboard
+    static size_t get_history_line_count();
+    static uint16_t get_history_entry(size_t logical_row, size_t x);
+
     // Kontrol Scrollback Terminal
     static void scroll_up(size_t lines = 1);
     static void scroll_down(size_t lines = 1);
     static void scroll_to_bottom();
 
 private:
-    static const size_t MAX_HISTORY = 200; // Menyimpan hingga 200 baris riwayat
-
     static uint16_t* buffer;
     static uint16_t history[MAX_HISTORY][WIDTH];
     static size_t top_line;

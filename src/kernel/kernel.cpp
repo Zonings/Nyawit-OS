@@ -407,9 +407,10 @@ static bool popup_bottom_input(const char* title, const char* placeholder, char*
     }
 }
 
-// Snapshot buffer teks VGA untuk dirender di panel kanan dashboard
-// Baris terakhir (row 24) dikosongkan di snapshot agar teks bottom-bar tidak ikut terekam.
-static uint16_t g_output_snapshot[VGADriver::HEIGHT][VGADriver::WIDTH];
+// Snapshot riwayat VGA penuh (hingga 200 baris) untuk dirender di panel kanan dashboard
+static const int MAX_SNAPSHOT_ROWS = (int)VGADriver::MAX_HISTORY;
+static uint16_t g_output_snapshot[MAX_SNAPSHOT_ROWS][VGADriver::WIDTH];
+static int g_snapshot_row_count = 0;
 static bool g_has_output_snapshot = false;
 static char g_last_cmd_label[128] = "";
 static int g_output_hscroll = 0;
@@ -417,7 +418,7 @@ static int g_output_vscroll = 0; // 0 = tampilan paling bawah/terbaru, > 0 = ges
 static const int OUTPUT_PANEL_ROWS = 19; // baris 4..22 (baris 23 = spasi, baris 24 = footer)
 
 static int find_last_non_empty_row() {
-    for (int y = (int)VGADriver::HEIGHT - 2; y >= 0; y--) {
+    for (int y = g_snapshot_row_count - 1; y >= 0; y--) {
         for (size_t x = 0; x < VGADriver::WIDTH; x++) {
             char ch = (char)(g_output_snapshot[y][x] & 0xFF);
             if (ch != ' ' && ch != '\0') {
@@ -437,7 +438,7 @@ static int compute_max_vscroll() {
 
 static int compute_max_hscroll(size_t right_w, int snap_start_row) {
     int max_len = 0;
-    for (int r = 0; r < OUTPUT_PANEL_ROWS && (snap_start_row + r) < (int)VGADriver::HEIGHT - 1; r++) {
+    for (int r = 0; r < OUTPUT_PANEL_ROWS && (snap_start_row + r) < g_snapshot_row_count; r++) {
         int sy = snap_start_row + r;
         int last_non_space = -1;
         for (size_t x = 0; x < VGADriver::WIDTH; x++) {
@@ -455,23 +456,29 @@ static int compute_max_hscroll(size_t right_w, int snap_start_row) {
 }
 
 static void capture_vga_snapshot(const char* full_cmd) {
-    uint16_t* vga_mem = (uint16_t*)0xB8000;
+    size_t hist_lines = VGADriver::get_history_line_count();
+    if (hist_lines > (size_t)MAX_SNAPSHOT_ROWS) {
+        hist_lines = (size_t)MAX_SNAPSHOT_ROWS;
+    }
+    if (hist_lines < VGADriver::HEIGHT) {
+        hist_lines = VGADriver::HEIGHT;
+    }
+
     uint8_t blank_attr = VGADriver::make_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
     uint16_t blank_cell = (uint16_t)(uint8_t)' ' | ((uint16_t)blank_attr << 8);
 
-    for (size_t y = 0; y < VGADriver::HEIGHT; y++) {
+    for (size_t y = 0; y < hist_lines; y++) {
         for (size_t x = 0; x < VGADriver::WIDTH; x++) {
-            if (y == VGADriver::HEIGHT - 1) {
-                g_output_snapshot[y][x] = blank_cell;
-            } else {
-                g_output_snapshot[y][x] = vga_mem[y * VGADriver::WIDTH + x];
-            }
+            g_output_snapshot[y][x] = VGADriver::get_history_entry(y, x);
         }
     }
+
+    g_snapshot_row_count = (int)hist_lines;
     k_strcpy(g_last_cmd_label, full_cmd, sizeof(g_last_cmd_label));
     g_has_output_snapshot = true;
     g_output_hscroll = 0;
     g_output_vscroll = 0;
+    (void)blank_cell;
 }
 
 // Render dashboard split: daftar perintah di sisi kiri (cols 0..26), output di sisi kanan (cols 28..79)
@@ -576,7 +583,7 @@ static void draw_dashboard_view(const char* cat_title, const MenuEntry* entries,
 
         os_put_str_clipped(right_x + 31, 2, VGADriver::WIDTH - 1, g_last_cmd_label, yellow_attr);
 
-        for (int r = 0; r < OUTPUT_PANEL_ROWS && (snap_start_row + r) < (int)VGADriver::HEIGHT - 1; r++) {
+        for (int r = 0; r < OUTPUT_PANEL_ROWS && (snap_start_row + r) < g_snapshot_row_count; r++) {
             int sy = snap_start_row + r;
             size_t dy = 4 + (size_t)r;
             os_fill_rect(right_x, dy, right_w, 1, ' ', panel_bg);
@@ -597,7 +604,6 @@ static void draw_dashboard_view(const char* cat_title, const MenuEntry* entries,
         os_put_str_clipped(right_x, 6, VGADriver::WIDTH - 1, "lalu tekan Z atau ENTER untuk menjalankan.", brown_attr);
     }
 
-    // Baris 24 khusus status/keybind; dicetak paling akhir agar selalu berada di lapisan teratas
     os_fill_rect(0, VGADriver::HEIGHT - 1, VGADriver::WIDTH, 1, ' ', border_attr);
     os_put_str_clipped(1, VGADriver::HEIGHT - 1, VGADriver::WIDTH - 1, "[Atas/Bawah] Menu  [WASD] Geser Output  [Z/ENTER] Jalankan  [X/ESC] Back", title_attr);
 }
@@ -628,14 +634,12 @@ static bool run_command_in_dashboard(const char* cat_title, const MenuEntry* ent
         k_strcpy(full_cmd, entry.cmd_name, sizeof(full_cmd));
     }
 
-    // Tampilkan indikator loading di lapisan GUI sebelum mengeksekusi di lapisan bawah
     static const char spin_chars[4] = { '|', '/', '-', '\\' };
     for (int s = 0; s < 4; s++) {
         draw_dashboard_view(cat_title, entries, count, selected, scroll_top, true, spin_chars[s]);
         for (volatile uint32_t w = 0; w < 400000; w++) {}
     }
 
-    // Reset VGADriver agar riwayat lama dari dashboard tidak ikut ter-render oleh perintah
     VGADriver::clear();
 
     execute_command(full_cmd);
@@ -648,6 +652,7 @@ static bool run_command_in_dashboard(const char* cat_title, const MenuEntry* ent
     if (k_strcmp(entry.cmd_name, "sawitgame") == 0) {
         VGADriver::clear();
         g_has_output_snapshot = false;
+        g_snapshot_row_count = 0;
         g_output_hscroll = 0;
         g_output_vscroll = 0;
         return true;
@@ -663,6 +668,7 @@ static bool run_category_dashboard(const char* cat_title, const MenuEntry* entri
     int scroll_top = 0;
     const int visible_rows = 11;
     g_has_output_snapshot = false;
+    g_snapshot_row_count = 0;
     g_last_cmd_label[0] = '\0';
     g_output_hscroll = 0;
     g_output_vscroll = 0;
