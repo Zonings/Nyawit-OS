@@ -163,7 +163,8 @@ void cmd_help() {
     VGADriver::println("  menu             - Kembali ke layar kategori menu OS");
     VGADriver::println("  cli              - Masuk ke shell CLI interaktif");
     VGADriver::println("  clear            - Membersihkan layar terminal VGA");
-    VGADriver::println("  team / credits   - Menampilkan identitas anggota kelompok");
+    VGADriver::println("  team             - Menampilkan identitas anggota kelompok");
+    VGADriver::println("  credits          - Menampilkan pembagian jobdesk tim");
     VGADriver::println("  about            - Menampilkan deskripsi arsitektur NYAWIT OS");
     VGADriver::println("  timbang <kg> <rp>- Kalkulator harga TBS (potongan sortasi 3%)");
     VGADriver::println("  sawitgame        - Minigame truk sawit, grafik CPO, & panen");
@@ -193,6 +194,14 @@ void cmd_team() {
     VGADriver::println("  4. Ajeng Sukalis          - 11251080\n");
 }
 
+void cmd_credits() {
+    VGADriver::print_colored("\n=== JOBDESK TIM PENGEMBANG NYAWIT OS ===\n", VGA_COLOR_LIGHT_BROWN);
+    VGADriver::println("  1. Arya  - Bootstrapping & CLI Kernel / Penjadwalan CPU Preemptive");
+    VGADriver::println("  2. Hanif - Sinkronisasi / Deadlock");
+    VGADriver::println("  3. Kenzo - Pengelolaan Proses & Thread / Alokasi Memori Dinamis");
+    VGADriver::println("  4. Ajeng - Virtual File System (VFS) Sederhana / Proteksi & Hak Akses\n");
+}
+
 void cmd_about() {
     VGADriver::print_colored("\n=== TENTANG NYAWIT OS ===\n", VGA_COLOR_LIGHT_GREEN);
     VGADriver::println("NYAWIT OS adalah sistem operasi monolitik miniatur berbasis bare-metal");
@@ -215,8 +224,10 @@ void execute_command(char* raw_input) {
         g_force_cli_mode = true;
     } else if (k_strcmp(cmd, "clear") == 0) {
         VGADriver::clear();
-    } else if (k_strcmp(cmd, "team") == 0 || k_strcmp(cmd, "credits") == 0) {
+    } else if (k_strcmp(cmd, "team") == 0) {
         cmd_team();
+    } else if (k_strcmp(cmd, "credits") == 0) {
+        cmd_credits();
     } else if (k_strcmp(cmd, "about") == 0) {
         cmd_about();
     } else if (k_strcmp(cmd, "timbang") == 0 || k_strncmp(cmd, "timbang ", 8) == 0) {
@@ -397,15 +408,16 @@ static bool popup_bottom_input(const char* title, const char* placeholder, char*
 }
 
 // Snapshot buffer teks VGA untuk dirender di panel kanan dashboard
+// Baris terakhir (row 24) dikosongkan di snapshot agar teks bottom-bar tidak ikut terekam.
 static uint16_t g_output_snapshot[VGADriver::HEIGHT][VGADriver::WIDTH];
 static bool g_has_output_snapshot = false;
 static char g_last_cmd_label[128] = "";
 static int g_output_hscroll = 0;
 static int g_output_vscroll = 0; // 0 = tampilan paling bawah/terbaru, > 0 = geser ke atas (riwayat atas)
-static const int OUTPUT_PANEL_ROWS = 19;
+static const int OUTPUT_PANEL_ROWS = 19; // baris 4..22 (baris 23 = spasi, baris 24 = footer)
 
 static int find_last_non_empty_row() {
-    for (int y = (int)VGADriver::HEIGHT - 1; y >= 0; y--) {
+    for (int y = (int)VGADriver::HEIGHT - 2; y >= 0; y--) {
         for (size_t x = 0; x < VGADriver::WIDTH; x++) {
             char ch = (char)(g_output_snapshot[y][x] & 0xFF);
             if (ch != ' ' && ch != '\0') {
@@ -425,7 +437,7 @@ static int compute_max_vscroll() {
 
 static int compute_max_hscroll(size_t right_w, int snap_start_row) {
     int max_len = 0;
-    for (int r = 0; r < OUTPUT_PANEL_ROWS && (snap_start_row + r) < (int)VGADriver::HEIGHT; r++) {
+    for (int r = 0; r < OUTPUT_PANEL_ROWS && (snap_start_row + r) < (int)VGADriver::HEIGHT - 1; r++) {
         int sy = snap_start_row + r;
         int last_non_space = -1;
         for (size_t x = 0; x < VGADriver::WIDTH; x++) {
@@ -444,9 +456,16 @@ static int compute_max_hscroll(size_t right_w, int snap_start_row) {
 
 static void capture_vga_snapshot(const char* full_cmd) {
     uint16_t* vga_mem = (uint16_t*)0xB8000;
+    uint8_t blank_attr = VGADriver::make_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+    uint16_t blank_cell = (uint16_t)(uint8_t)' ' | ((uint16_t)blank_attr << 8);
+
     for (size_t y = 0; y < VGADriver::HEIGHT; y++) {
         for (size_t x = 0; x < VGADriver::WIDTH; x++) {
-            g_output_snapshot[y][x] = vga_mem[y * VGADriver::WIDTH + x];
+            if (y == VGADriver::HEIGHT - 1) {
+                g_output_snapshot[y][x] = blank_cell;
+            } else {
+                g_output_snapshot[y][x] = vga_mem[y * VGADriver::WIDTH + x];
+            }
         }
     }
     k_strcpy(g_last_cmd_label, full_cmd, sizeof(g_last_cmd_label));
@@ -456,7 +475,7 @@ static void capture_vga_snapshot(const char* full_cmd) {
 }
 
 // Render dashboard split: daftar perintah di sisi kiri (cols 0..26), output di sisi kanan (cols 28..79)
-static void draw_dashboard_view(const char* cat_title, const MenuEntry* entries, int count, int selected, int scroll_top) {
+static void draw_dashboard_view(const char* cat_title, const MenuEntry* entries, int count, int selected, int scroll_top, bool is_loading = false, char spinner_ch = '|') {
     const size_t left_w  = 27;
     const size_t right_x = 28;
     const size_t right_w = VGADriver::WIDTH - right_x;
@@ -468,12 +487,13 @@ static void draw_dashboard_view(const char* cat_title, const MenuEntry* entries,
     uint8_t brown_attr  = VGADriver::make_color(VGA_COLOR_BROWN, VGA_COLOR_BLACK);
     uint8_t sel_attr    = VGADriver::make_color(VGA_COLOR_BLACK, VGA_COLOR_LIGHT_GREEN);
     uint8_t norm_attr   = VGADriver::make_color(VGA_COLOR_LIGHT_BROWN, VGA_COLOR_BLACK);
+    uint8_t panel_bg    = VGADriver::make_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
 
-    os_fill_rect(0, 0, VGADriver::WIDTH, VGADriver::HEIGHT, ' ', VGADriver::make_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
+    os_fill_rect(0, 0, VGADriver::WIDTH, VGADriver::HEIGHT, ' ', panel_bg);
     os_fill_rect(0, 0, left_w, VGADriver::HEIGHT, ' ', norm_attr);
 
     os_fill_rect(0, 0, VGADriver::WIDTH, 1, ' ', header_attr);
-    os_put_str_clipped(1, 0, VGADriver::WIDTH - 1, "NYAWIT OS DASHBOARD - [WASD] GESER OUTPUT  [Z/ENTER] PILIH", header_attr);
+    os_put_str_clipped(1, 0, VGADriver::WIDTH - 1, "NYAWIT OS DASHBOARD", header_attr);
 
     for (size_t y = 1; y < VGADriver::HEIGHT - 1; y++) {
         VGADriver::put_at(left_w - 1, y, '|', border_attr);
@@ -508,7 +528,13 @@ static void draw_dashboard_view(const char* cat_title, const MenuEntry* entries,
     }
 
     os_put_str_clipped(right_x, 2, VGADriver::WIDTH - 1, "=== OUTPUT PANEL ===", title_attr);
-    if (g_has_output_snapshot) {
+
+    if (is_loading) {
+        os_put_str_clipped(right_x + 22, 2, VGADriver::WIDTH - 1, "MENJALANKAN...", yellow_attr);
+        VGADriver::put_at(right_x, 5, spinner_ch, title_attr);
+        os_put_str_clipped(right_x + 2, 5, VGADriver::WIDTH - 1, "Menjalankan perintah di lapisan bawah...", yellow_attr);
+        os_put_str_clipped(right_x + 2, 7, VGADriver::WIDTH - 1, "Harap tunggu hingga proses selesai.", brown_attr);
+    } else if (g_has_output_snapshot) {
         int max_vs = compute_max_vscroll();
         if (g_output_vscroll > max_vs) {
             g_output_vscroll = max_vs;
@@ -550,9 +576,10 @@ static void draw_dashboard_view(const char* cat_title, const MenuEntry* entries,
 
         os_put_str_clipped(right_x + 31, 2, VGADriver::WIDTH - 1, g_last_cmd_label, yellow_attr);
 
-        for (int r = 0; r < OUTPUT_PANEL_ROWS && (snap_start_row + r) < (int)VGADriver::HEIGHT; r++) {
+        for (int r = 0; r < OUTPUT_PANEL_ROWS && (snap_start_row + r) < (int)VGADriver::HEIGHT - 1; r++) {
             int sy = snap_start_row + r;
             size_t dy = 4 + (size_t)r;
+            os_fill_rect(right_x, dy, right_w, 1, ' ', panel_bg);
             for (size_t c = 0; c < right_w; c++) {
                 size_t sx = (size_t)g_output_hscroll + c;
                 uint16_t entry = (sx < VGADriver::WIDTH) ? g_output_snapshot[sy][sx] : 0;
@@ -560,7 +587,7 @@ static void draw_dashboard_view(const char* cat_title, const MenuEntry* entries,
                 uint8_t attr = (uint8_t)((entry >> 8) & 0xFF);
                 if (ch == '\0' || attr == 0) {
                     ch = ' ';
-                    attr = VGADriver::make_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+                    attr = panel_bg;
                 }
                 VGADriver::put_at(right_x + c, dy, ch, attr);
             }
@@ -570,8 +597,9 @@ static void draw_dashboard_view(const char* cat_title, const MenuEntry* entries,
         os_put_str_clipped(right_x, 6, VGADriver::WIDTH - 1, "lalu tekan Z atau ENTER untuk menjalankan.", brown_attr);
     }
 
-    os_fill_rect(0, 24, VGADriver::WIDTH, 1, ' ', border_attr);
-    os_put_str_clipped(1, 24, VGADriver::WIDTH - 1, "[Atas/Bawah] Menu  [WASD] Geser Output  [Z/ENTER] Jalankan  [X/ESC] Kat", title_attr);
+    // Baris 24 khusus status/keybind; dicetak paling akhir agar selalu berada di lapisan teratas
+    os_fill_rect(0, VGADriver::HEIGHT - 1, VGADriver::WIDTH, 1, ' ', border_attr);
+    os_put_str_clipped(1, VGADriver::HEIGHT - 1, VGADriver::WIDTH - 1, "[Atas/Bawah] Menu  [WASD] Geser Output  [Z/ENTER] Jalankan  [X/ESC] Back", title_attr);
 }
 
 static bool run_command_in_dashboard(const char* cat_title, const MenuEntry* entries, int count, int selected, int scroll_top) {
@@ -600,10 +628,20 @@ static bool run_command_in_dashboard(const char* cat_title, const MenuEntry* ent
         k_strcpy(full_cmd, entry.cmd_name, sizeof(full_cmd));
     }
 
+    // Tampilkan indikator loading di lapisan GUI sebelum mengeksekusi di lapisan bawah
+    static const char spin_chars[4] = { '|', '/', '-', '\\' };
+    for (int s = 0; s < 4; s++) {
+        draw_dashboard_view(cat_title, entries, count, selected, scroll_top, true, spin_chars[s]);
+        for (volatile uint32_t w = 0; w < 400000; w++) {}
+    }
+
+    // Reset VGADriver agar riwayat lama dari dashboard tidak ikut ter-render oleh perintah
     VGADriver::clear();
+
     execute_command(full_cmd);
 
     if (g_force_cli_mode) {
+        VGADriver::clear();
         return false;
     }
 
@@ -616,6 +654,7 @@ static bool run_command_in_dashboard(const char* cat_title, const MenuEntry* ent
     }
 
     capture_vga_snapshot(full_cmd);
+    draw_dashboard_view(cat_title, entries, count, selected, scroll_top, false, '-');
     return true;
 }
 
@@ -676,7 +715,7 @@ static bool run_category_dashboard(const char* cat_title, const MenuEntry* entri
                             return false;
                         }
                         break;
-                    } else if (sc == 0x2D || sc == 0x01) { // X or ESC
+                    } else if (sc == 0x2D || sc == 0x01) { // X or ESC -> Back
                         return false;
                     } else if (sc == 0x32) { // M -> Main Menu
                         return true;
@@ -697,7 +736,7 @@ static void run_os_menu_system() {
         { "HELP (Daftar Perintah)", "help", "Tampilkan seluruh perintah NYAWIT OS", false, "" },
         { "ABOUT (Arsitektur OS)", "about", "Deskripsi sistem operasi bare-metal NYAWIT OS", false, "" },
         { "TEAM (Anggota Tim)", "team", "Daftar identitas pengembang NYAWIT OS", false, "" },
-        { "CREDITS (Kredit Tim)", "credits", "Alias tampilan identitas pengembang", false, "" },
+        { "CREDITS (Jobdesk Tim)", "credits", "Pembagian jobdesk anggota tim NYAWIT OS", false, "" },
         { "CLEAR (Bersihkan Layar)", "clear", "Bersihkan buffer layar VGA", false, "" },
         { "CLI SHELL (Mode Teks)", "cli", "Masuk ke prompt perintah CLI klasik", false, "" }
     };
